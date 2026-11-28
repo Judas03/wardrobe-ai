@@ -1,0 +1,18 @@
+import assert from 'node:assert/strict';
+import { initializeApp } from 'firebase/app';
+import { initializeAppCheck, ReCaptchaEnterpriseProvider } from 'firebase/app-check';
+import { getAI, getGenerativeModel, GenerativeModel, GoogleAIBackend, InferenceMode, InferenceSource } from 'firebase/ai';
+import Dexie from 'dexie';
+import { z } from 'zod';
+for (const api of [initializeApp, initializeAppCheck, ReCaptchaEnterpriseProvider, getAI, getGenerativeModel, GoogleAIBackend, Dexie]) assert.equal(typeof api, 'function');
+assert.equal(typeof z.object, 'function');
+for (const name of ['ONLY_ON_DEVICE', 'ONLY_IN_CLOUD', 'PREFER_ON_DEVICE', 'PREFER_IN_CLOUD']) assert.equal(typeof InferenceMode[name], 'string');
+assert.equal(typeof InferenceSource.ON_DEVICE, 'string');
+assert.equal(typeof InferenceSource.IN_CLOUD, 'string');
+assert.notEqual(InferenceSource.ON_DEVICE, InferenceSource.IN_CLOUD);
+assert.equal(InferenceSource.ON_DEVICE, 'on_device');
+assert.equal(InferenceSource.IN_CLOUD, 'in_cloud');
+assert.equal(typeof GenerativeModel.prototype.initializeDeviceModel, 'function');
+console.log('PASS: Firebase app, App Check, hybrid inference modes and SDK source enums, Dexie and Zod import correctly.');
+console.log('SDK sources: ON_DEVICE=' + InferenceSource.ON_DEVICE + ', IN_CLOUD=' + InferenceSource.IN_CLOUD + '; device preparation API exists.');
+console.log('No Firebase app initialized, model called, cloud account changed, or device AI verified.');
