@@ -18,10 +18,15 @@
     "check:wardrobe:browser": "node scripts/check-wardrobe-browser.mjs",
     "check:outfits:browser": "node scripts/check-outfits-browser.mjs",
     "check:chat:browser": "node scripts/check-chat-browser.mjs",
+    "check:preferences:browser": "node scripts/check-preferences-browser.mjs",
+    "check:wear:browser": "node scripts/check-wear-browser.mjs",
+    "check:wear:live": "node scripts/check-chat-live.mjs --wear-only",
+    "check:styling:live": "node scripts/check-chat-live.mjs --styling",
     "check:chat:live": "node scripts/check-chat-live.mjs",
     "check:outfits:live": "node scripts/check-chat-live.mjs",
     "check:offline:browser": "node scripts/check-offline-browser.mjs",
     "check:tooling": "node scripts/check-tooling.mjs",
+    "check:public": "node scripts/check-public.mjs",
     "firebase": "node scripts/firebase-cli.mjs"
   },
   "dependencies": {

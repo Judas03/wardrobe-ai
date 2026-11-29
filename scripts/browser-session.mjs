@@ -62,7 +62,25 @@ export async function browserSession({ origin, blockExternal = true, allowedExte
       if (result.exceptionDetails) throw new Error('Browser evaluation failed: ' + (result.exceptionDetails.exception?.description ?? result.exceptionDetails.text));
       return result.result.value;
     }
-    async function until(expression, attempts = 200) { for (let n = 0; n < attempts; n++) { if (await evaluate(expression)) return; await delay(50); } throw new Error('Timed out: ' + expression); }
+    async function until(expression, attempts = 200) {
+      for (let n = 0; n < attempts; n++) {
+        try { if (await evaluate(expression)) return; }
+        catch (error) {
+          // A reload can destroy the old JS context between Page.reload and
+          // the first readiness poll. Retry only this expected navigation race.
+          if (!/Inspected target navigated or closed|Execution context was destroyed|Cannot find context/.test(error.message)) throw error;
+        }
+        await delay(50);
+      }
+      throw new Error('Timed out: ' + expression);
+    }
+    async function reload() {
+      const marker = crypto.randomUUID();
+      await evaluate(`globalThis.__wardrobeQaReload=${JSON.stringify(marker)}`);
+      await send('Page.reload');
+      // Readiness in the old document must not satisfy the next assertion.
+      await until(`globalThis.__wardrobeQaReload!==${JSON.stringify(marker)}&&document.readyState==='complete'`);
+    }
     async function click(label, real = false) {
       const point = await evaluate(`(()=>{const b=[...document.querySelectorAll('button')].find(b=>(b.textContent.trim()===${JSON.stringify(label)}||b.getAttribute('aria-label')===${JSON.stringify(label)})&&b.checkVisibility());if(!b||b.disabled)return null;b.scrollIntoView({block:'nearest'});const r=b.getBoundingClientRect();${real ? 'return {x:r.x+r.width/2,y:r.y+r.height/2}' : 'b.click();return true'};})()`);
       assert(point, 'Enabled button: ' + label);
@@ -72,6 +90,6 @@ export async function browserSession({ origin, blockExternal = true, allowedExte
       await evaluate(`(()=>{const el=document.querySelector(${JSON.stringify(selector)});if(!el)throw new Error('Missing field');const p=el instanceof HTMLSelectElement?HTMLSelectElement.prototype:el instanceof HTMLTextAreaElement?HTMLTextAreaElement.prototype:HTMLInputElement.prototype;Object.getOwnPropertyDescriptor(p,'value').set.call(el,${JSON.stringify(value)});el.dispatchEvent(new Event(el instanceof HTMLSelectElement?'change':'input',{bubbles:true}));})()`);
     }
     async function screenshot(path) { await mkdir(dirname(path), { recursive: true }); const shot = await send('Page.captureScreenshot', { format: 'png' }); await writeFile(path, Buffer.from(shot.data, 'base64')); }
-    return { send, evaluate, until, click, set, screenshot, external, exceptions, workerResponses, profile, close };
+    return { send, evaluate, until, reload, click, set, screenshot, external, exceptions, workerResponses, profile, close };
   } catch (error) { await close(); throw error; }
 }

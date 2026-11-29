@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import type { OutfitWeatherContext, Result } from '../domain/index.js';
 
-const townSchema = z.object({ id: z.number().int(), name: z.string().min(1).max(100),
+export const townSchema = z.object({ id: z.number().int(), name: z.string().min(1).max(100),
   latitude: z.number().min(-90).max(90), longitude: z.number().min(-180).max(180),
   country: z.string().max(100).default(''), admin1: z.string().max(100).default(''), timezone: z.string().max(80) });
 export type Town = z.infer<typeof townSchema>;
@@ -54,7 +54,13 @@ export function createWeatherService(fetcher: typeof fetch = fetch): WeatherServ
         const data = z.object({ results: z.array(townSchema).max(5).optional() }).parse(await json(url, signal));
         if (signal.aborted) return failure(signal);
         const towns = data.results ?? [];
-        return towns.length ? { ok: true, value: towns } : { ok: false, error: { code: 'NOT_FOUND', message: 'I couldn’t find that town. Try adding its country.' } };
+        // Nearby districts often accompany an exact city result. Only collapse
+        // the choices when exactly one validated result matches the full query.
+        const normalize = (value: string) => value.normalize('NFKC').toLowerCase().trim().replace(/\s*,\s*/g, ',').replace(/\s+/g, ' ');
+        const exact = towns.filter(town => [town.name, townLabel(town), `${town.name}, ${town.country}`]
+          .some(label => normalize(label) === normalize(input)));
+        return towns.length ? { ok: true, value: exact.length === 1 ? exact : towns }
+          : { ok: false, error: { code: 'NOT_FOUND', message: 'I couldn’t find that town. Try adding its country.' } };
       } catch { return failure(signal); }
     },
     async forecast(input, day, signal, time) {

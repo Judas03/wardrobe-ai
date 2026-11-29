@@ -47,15 +47,21 @@ try {
   server = spawn(process.execPath, ['node_modules/vite/bin/vite.js','preview','--host','127.0.0.1','--port',String(port),'--strictPort'], { stdio: 'ignore' });
   for(let n=0;n<100;n++){assert(server.exitCode===null);try{if((await fetch(origin)).ok)break}catch{}await delay(100)}
   b = await browserSession({ origin }); profile = b.profile;
+  await b.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] });
   await b.send('Page.navigate', { url: origin }); await b.until(`!!document.querySelector('.stylist-app')&&!!navigator.serviceWorker.controller`);
   await add('#435a7c'); await closet(1); const saved = await records(); await caches();
+  await b.click('Use dark mode');
+  assert.equal(await b.evaluate('document.documentElement.dataset.theme'), 'dark');
+  assert.equal(await b.evaluate(`JSON.parse(localStorage.getItem('wardrobe-ui-settings-v1')).theme`), 'dark');
   checks.push('Warm production install and manual owner-approved save with automatic name, real normalized photo and IndexedDB');
   await stopServer(); let unreachable=false;try{await fetch(origin)}catch{unreachable=true}assert(unreachable);
   await reopenOffline(); await closet(1); assert.deepEqual(await records(),saved);
-  checks.push('Full Chrome process restart, server stopped, networking and HTTP cache disabled restore the redesigned app and exact photo/garment');
+  assert.equal(await b.evaluate('document.documentElement.dataset.theme'), 'dark');
+  assert.equal(await b.evaluate(`getComputedStyle(document.querySelector('.stylist-app')).backgroundColor`), 'rgb(24, 22, 30)');
+  checks.push('Full Chrome process restart, server stopped, networking and HTTP cache disabled restore the app, saved dark theme and exact photo/garment');
   await b.evaluate(`document.querySelector('.closet-tile').click()`); await b.click('In the laundry'); await b.click('Confirm'); await b.until(`!document.querySelector('.chat-working')`);
   let updated = await records(); assert.equal(updated.garments[0].availability,'LAUNDRY');
-  await b.send('Page.reload'); await b.until(`!!document.querySelector('.stylist-app')`); assert.deepEqual(await records(),updated);
+  await b.reload(); await b.until(`!!document.querySelector('.stylist-app')`); assert.deepEqual(await records(),updated);
   await add('#b1a4bd'); updated = await records(); assert.equal(updated.garments.length,2);
   checks.push('Offline status changes survive reload; offline image preparation and manual save need no cloud or model');
   await reopenOffline(); await closet(2); assert.deepEqual(await records(),updated); const cachedPaths=await caches();

@@ -16,24 +16,10 @@ The actual wardrobe uses its reviewed `preparePhoto` implementation: JPEG/PNG/We
 - The adapter lazily initializes this project’s Firebase app, reCAPTCHA Enterprise App Check and the Gemini Developer API backend. It preflights App Check before encoding/sending and uses `InferenceMode.ONLY_IN_CLOUD` with the configured model. It does not change cloud resources or enforcement.
 - A 60-second deadline covers initialization, attestation, encoding and inference. Cancellation/timeout aborts the SDK request when possible; already-sent requests may still complete at Google and consume quota. There is no automatic retry.
 - Results must report SDK `InferenceSource.IN_CLOUD`. Missing/unrecognized sources return `UNVERIFIED_SOURCE`; unexpected on-device responses are also rejected in this explicit cloud-only slice. The UI mode never supplies source evidence.
-- JSON is validated with strict Zod objects and the existing reviewed-tags schema. Extra fields, invented categories, overlong/excess tags and invalid clearer-photo responses are rejected. Ambiguous/multiple-garment photos are instructed to return a useful clearer-photo response. A user-demonstrated live request returned that response; broader model compliance remains unverified.
+- JSON is validated with strict Zod objects and the existing reviewed-tags schema. Extra fields, invented categories, overlong/excess tags and invalid clearer-photo responses are rejected. Ambiguous/multiple-garment photos are instructed to return a useful clearer-photo response. Broader model compliance requires evaluation.
 - Category, colors, pattern, styles, occasion hints and a visible garment name of at most 80 characters are allowed. No exact fabric, brand, fit, body measurements or hidden garments are accepted. The suggested name is filled automatically; older services use a conservative tag-derived fallback. All tags remain editable under Edit details. **Save to wardrobe** approves the current details and visibly selected availability; no name typing is required.
 - AI request bytes/base64 remain transient. Object URLs are revoked on replacement, clear and unmount. Owner-approved garments and their normalized photo Blobs are stored in IndexedDB by the wardrobe repository; unsaved drafts are not persisted. The production service worker caches packaged app assets only, with no runtime photo/API caching. No request logger or photo upload endpoint is added. App Check may retain its own SDK token state locally.
 - Static safe messages distinguish configuration, App Check/access, quota, unavailable model, connectivity, timeout, cancellation, malformed output and source failures. Raw SDK errors/model responses are not shown or logged as diagnostics. There is no successful fallback for inference failure.
-
-## Historical photo-panel verification status (before wardrobe integration)
-
-| Status | Evidence / limitation |
-| --- | --- |
-| Implemented | Responsive shell, temporary photo panel, real Firebase adapter, App Check, cloud-only request and strict result validation |
-| Unit-tested | 63 passing tests: 24 prior contract validators plus 39 new service/configuration/adapter checks |
-| Mocked | AI service tests mock transport; adapter tests mock Firebase initialization. Private panel QA resolves synthetic callbacks to test replacement/cancellation. No mocked result is wired into the application |
-| Browser-tested | Isolated desktop Chrome, 1280 px and 390 px viewport: rendering, synthetic local PNG decode/downscale/JPEG preview, consent reset, clear, zero external requests before send, and stale callbacks through the private mocked harness |
-| Live-model-tested | User-demonstrated in browser screenshots: one valid REVIEW/tag-hint response and one CLEARER_PHOTO response, both displaying SDK-reported IN_CLOUD. The agent did not independently replay these requests. No screenshots or request images are stored in the repository |
-| Offline-tested | No; no service worker or on-device reasoning in this slice |
-| Deployed | No; localhost preview only |
-
-Typecheck, test, build and SDK-import checks pass. Agent browser QA used an isolated temporary profile and ignored local artifacts; that synthetic check did not establish live inference. Subsequent user screenshots demonstrate the two live cloud response paths after App Check preflight. This is not a Console configuration audit, broad model evaluation, physical-device or real-camera orientation acceptance, or proof of support for all image formats. The imported repository now passes the conformance suite; see the current integration document.
 
 ## Repeating live photo acceptance (in the integrated wardrobe)
 
@@ -42,7 +28,7 @@ Typecheck, test, build and SDK-import checks pass. Agent browser QA used an isol
 3. Choose **Analyze photo**, then review the suggested name/details and choose **Save to wardrobe**. If App Check fails, use the private registration steps in [setup](HACKATHON-SETUP.md); keep enforcement enabled.
 4. Record only the outcome/code and SDK source, with no photos, request contents, credentials or debug tokens in public evidence. Confirm actual tag hints or a useful clearer-photo response. A successful cloud request proves only that request, browser and configuration.
 
-Earlier review/save/reload acceptance in [wardrobe integration](WARDROBE-INTEGRATION.md) was user-confirmed before this redesign. Fresh live suggested-name generation remains separate; the new auto-name/review/save path has controlled-browser coverage. The isolated browser's App Check rejection remains separate. [Offline wardrobe access](OFFLINE-SUPPORT.md) and [local chat/outfit inference](CHAT-EXPERIENCE.md) have independent checks. Photo analysis is disabled while disconnected.
+Use synthetic or non-sensitive photos for checks. A successful cloud request establishes only that request, browser and configuration. Broad naming quality, real-camera orientation and physical-device behavior need separate assessment. [Offline wardrobe access](OFFLINE-SUPPORT.md) and [local chat/outfit inference](CHAT-EXPERIENCE.md) have independent checks. Photo analysis is disabled while disconnected.
 
 ## Official API references reviewed
 

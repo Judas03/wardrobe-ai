@@ -105,29 +105,27 @@ try {
   await b.until(`document.querySelectorAll('.closet-tile').length===3`);
   await b.until(`document.querySelectorAll('.closet-image img').length===3 && [...document.querySelectorAll('.closet-image img')].every(i=>i.naturalWidth>0)`);
   await b.screenshot('.local/chat-browser/wardrobe-desktop.png');
-  await b.send('Page.reload'); await b.until(`!!window.chatQA && !!document.querySelector('.stylist-welcome')`);
+  await b.reload(); await b.until(`!!window.chatQA && !!document.querySelector('.stylist-welcome')`);
   await b.click('Wardrobe'); await b.until(`document.querySelectorAll('.closet-tile').length===3`);
   assert((await b.evaluate('(await chatQA.repository.listGarments()).value')).some(g => g.label === 'Sage overshirt'));
   checks.push('Visual wardrobe restores stored records and decoded photos after same-origin reload');
-  // Reproduce the reported sequence: choose Bangkok first, then an evening
-  // outfit request without repeating the town, and a rejected model selection.
+  // Reload retains the default town; the one-off Springfield trip did not replace it.
   await b.evaluate(`document.querySelector('.stylist-navigation button').click()`);
   const freshShirt=(await b.evaluate('(await chatQA.repository.listGarments()).value')).find(g=>g.tags.category==='TOP');
   await b.evaluate(`chatQA.repository.setAvailability({id:${JSON.stringify(freshShirt.id)},expectedRevision:${freshShirt.revision},availability:'AVAILABLE'})`);
-  await b.click('Add a town');await b.evaluate(`chatQA.route('WEATHER')`);
-  await message('bangkok',1);await resolve('plans',0,{action:'WEATHER',town:'Bangkok',day:'TODAY'});await idle();
-  assert.equal(await b.evaluate('chatQA.weatherRequests.length'),2);
+  assert.equal(await b.evaluate(`document.querySelector('.town-button').textContent`), 'Bangkok');
+  assert.equal(await b.evaluate('chatQA.weatherRequests.length'),0);
   await b.evaluate(`chatQA.route('OUTFIT')`);
-  await message('what do i wear for casual hangout with my friend later this evening around 5pm',2);
-  await resolve('plans',1,{action:'OUTFIT',occasion:'Casual hangout with a friend',town:null,day:'TODAY',time:'17:00',preferences:null,skipWeather:false});
+  await message('what do i wear for casual hangout with my friend later this evening around 5pm',1);
+  await resolve('plans',0,{action:'OUTFIT',occasion:'Casual hangout with a friend',town:null,day:'TODAY',time:'17:00',preferences:null,skipWeather:false});
   await b.until('chatQA.outfits.length===1');
   const timedPayload=JSON.parse((await b.evaluate('chatQA.outfits[0].request.contents[0].parts[0].text')).split('\n\n').at(-1));
   assert.equal(timedPayload.request.time,'17:00');assert.equal(timedPayload.request.weather.localTime,'17:00');assert.equal(timedPayload.request.weather.temperatureC,29);
-  assert.equal(await b.evaluate(`chatQA.weatherRequests.filter(url=>url.includes('geocoding')).length`),1);
+  assert.equal(await b.evaluate(`chatQA.weatherRequests.filter(url=>url.includes('geocoding')).length`),0);
   await resolve('outfits',0,{kind:'OUTFITS',outfits:[{top:'G1',bottom:'G1',reason:'Rejected duplicate fixture.'}]});await idle();
   assert(await b.evaluate(`!!document.querySelector('.chat-error')&&!document.querySelector('.skip-weather')&&!document.body.innerText.includes('simpler request')`));
   await b.click('Try again');await b.until('chatQA.outfits.length===2');
-  assert.equal(await b.evaluate('chatQA.plans.length'),2);
+  assert.equal(await b.evaluate('chatQA.plans.length'),1);
   await resolve('outfits',1,{kind:'OUTFITS',outfits:[{top:'G1',bottom:'G2',layer:'G3',reason:'A complete casual outfit for the evening.'}]});
   await b.until(`!!document.querySelector('.chat-outfit-card')&&!document.querySelector('.chat-working')`);
   assert(await b.evaluate(`[...document.querySelectorAll('.forecast-card')].at(-1).innerText.includes('17:00')`));

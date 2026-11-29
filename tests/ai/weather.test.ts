@@ -4,6 +4,19 @@ const town: Town = { id: 1, name: 'Bangkok', country: 'Thailand', admin1: 'Bangk
 const forecast = { timezone: 'Asia/Bangkok', daily: { time: ['2026-11-29', '2026-11-30'], temperature_2m_min: [24, 25], temperature_2m_max: [31, 32], precipitation_probability_max: [20, 60], weather_code: [2, 61], wind_speed_10m_max: [12, 15] } };
 const signal = () => new AbortController().signal;
 describe('town-level weather service', () => {
+  it.each(['Bangkok', 'Bangkok, thailand', '  BANGKOK ,  Thailand  '])('selects a unique exact city match without asking about nearby districts: %s', async query => {
+    const results = [{ ...town, id: 2, name: 'Bangkok Noi' }, town, { ...town, id: 3, name: 'Bangkok Yai' }];
+    const service = createWeatherService(async () => new Response(JSON.stringify({ results })));
+    expect(await service.search(query, signal())).toEqual({ ok: true, value: [town] });
+  });
+  it('keeps genuine ambiguity and partial matches instead of selecting the first result', async () => {
+    const results = [{ ...town, id: 2, name: 'Springfield', country: 'United States', admin1: 'Illinois' },
+      { ...town, id: 3, name: 'Springfield', country: 'United States', admin1: 'Missouri' }];
+    const service = createWeatherService(async () => new Response(JSON.stringify({ results })));
+    for (const query of ['Springfield', 'Springfield, United States', 'Spring']) {
+      expect(await service.search(query, signal())).toEqual({ ok: true, value: results });
+    }
+  });
   it('sends only an encoded town query to a fixed host and returns multiple choices', async () => {
     const fetcher = vi.fn<typeof fetch>(async () => new Response(JSON.stringify({ results: [town, { ...town, id: 2, country: 'Other' }] })));
     const service = createWeatherService(fetcher);

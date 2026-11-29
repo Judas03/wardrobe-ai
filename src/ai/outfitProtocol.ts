@@ -1,6 +1,7 @@
 import type { GenerateContentRequest } from 'firebase/ai';
 import type { OutfitInferenceSnapshot } from '../domain/index.js';
 import { OUTFIT_SELECTION_INSTRUCTION } from './outfitSelection.js';
+import { fashionKnowledge, FASHION_REASONING_INSTRUCTION } from './fashionKnowledge.js';
 
 // Chrome's responseConstraint takes JSON Schema, not cloud generationConfig.
 export const OUTFIT_RESPONSE_CONSTRAINT = {
@@ -49,5 +50,5 @@ export function constraintWithGarmentIds(base: object, ids: readonly string[]): 
 }
 
 export function outfitPrompt(snapshot: OutfitInferenceSnapshot, selections = false): GenerateContentRequest {
-  return { contents: [{ role: 'user', parts: [{ type: 'text', text: `${selections ? OUTFIT_SELECTION_INSTRUCTION : OUTFIT_INSTRUCTION}\n\n${JSON.stringify(snapshot)}` }] }] };
+  return { contents: [{ role: 'user', parts: [{ type: 'text', text: `${selections ? OUTFIT_SELECTION_INSTRUCTION : OUTFIT_INSTRUCTION}\n${FASHION_REASONING_INSTRUCTION}\n\n${JSON.stringify({ ...snapshot, stylingKnowledge: fashionKnowledge(snapshot) })}` }] }] };
 }

@@ -52,6 +52,20 @@ describe('on-device outfit inference with controlled transports', () => {
     const constraint = t.generate.mock.calls[0][3] as {anyOf:{properties:{outfits?:{items:{anyOf:{required:string[]}[]}}}}[]};
     expect(constraint.anyOf[0].properties.outfits!.items.anyOf[0].required).toEqual(['top','bottom','reason']);
   });
+  it('supplies sourced design guidance and real feedback to the production inference prompt without adding garment facts', async () => {
+    const t = setup();
+    t.replace([{ ...top(), tags: { ...top().tags, colors: ['navy'], pattern: 'striped' } }, { ...bottom(), tags: { ...bottom().tags, colors: ['cream'] } }]);
+    const wear = activeWear([top(), bottom()]);
+    t.history.mockResolvedValue({ ok: true, value: [{ wear, rating: { schemaVersion: 1, id: crypto.randomUUID(), wearRecordId: wear.id,
+      score: 4, comment: 'PRIVATE_FEEDBACK', createdAt: wear.startedAt, updatedAt: wear.startedAt } }] });
+    await t.ready(); expect(await t.run()).toMatchObject({ ok: true });
+    const text = (t.generate.mock.calls[0][0].contents[0].parts[0] as { text: string }).text;
+    const data = JSON.parse(text.split('\n\n').at(-1)!);
+    expect(data.stylingKnowledge.principles.map((principle: { id: string }) => principle.id)).toEqual(expect.arrayContaining(['color-relationships', 'pattern-and-rhythm', 'feedback-and-rotation']));
+    expect(data.ratings[0]).toMatchObject({ score: 4, garmentIds: ['G1', 'G2'] });
+    expect(Object.keys(data.availableGarments[0].tags).sort()).toEqual(['category', 'colors', 'occasionHints', 'pattern', 'styles']);
+    expect(text).not.toContain('PRIVATE_FEEDBACK'); expect(text).not.toContain('photoId');
+  });
   it.each([
     {top:'G1',reason:'Missing bottom'}, {top:'G1',bottom:'G1',reason:'Same piece'},
     {top:'G1',bottom:'G99',reason:'Unknown reference'}, {onePiece:'G1',reason:'Wrong category'},

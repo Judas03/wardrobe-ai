@@ -1,9 +1,11 @@
 import type { CSSProperties } from 'react';
-export function Icon({ name, size = 20, style }: { name: 'chat' | 'hanger' | 'plus' | 'send' | 'settings' | 'close' | 'sun' | 'check' | 'arrow' | 'photo' | 'trash'; size?: number; style?: CSSProperties }) {
+export function Icon({ name, size = 20, style }: { name: 'chat' | 'hanger' | 'plus' | 'send' | 'settings' | 'close' | 'sun' | 'moon' | 'new-chat' | 'check' | 'arrow' | 'photo' | 'trash'; size?: number; style?: CSSProperties }) {
   const paths = {
     chat: <path d="M5 4h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9l-6 3V6a2 2 0 0 1 2-2Z" />,
     hanger: <><path d="M9 6a3 3 0 1 1 5 2.2L12 10v2L3 18a1 1 0 0 0 .6 2h16.8a1 1 0 0 0 .6-2l-9-6" /></>,
     plus: <path d="M12 5v14M5 12h14" />,
+    moon: <path d="M20.5 13A8.5 8.5 0 0 1 11 3.5 8.5 8.5 0 1 0 20.5 13Z" />,
+    'new-chat': <><path d="M12 4H5a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h13a2 2 0 0 0 2-2v-7M15 4l5 5M10 14l1-5 7-7 4 4-7 7-5 1Z" /></>,
     send: <path d="m5 11 7-7 7 7M12 4v16" />,
     settings: <><path d="M4 7h16M4 17h16" /><circle cx="9" cy="7" r="3" fill="currentColor" stroke="none" /><circle cx="15" cy="17" r="3" fill="currentColor" stroke="none" /></>,
     close: <path d="m6 6 12 12M18 6 6 18" />,

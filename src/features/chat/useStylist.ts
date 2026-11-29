@@ -1,22 +1,28 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ChatContext } from '../../ai/chatAgent.js';
 import { outfitErrorMessages } from '../../ai/outfitRecommendations.js';
-import { reviewedTagsSchema, type Garment, type OutfitRequest, type OutfitWeatherContext } from '../../domain/index.js';
+import { reviewedTagsSchema, validateOutfitProposal, type Garment, type OutfitProposal, type OutfitRating, type OutfitRequest, type OutfitWeatherContext, type WearHistoryEntry, type WearRecord, type WardrobeRepositoryV1 } from '../../domain/index.js';
 import { preparePhoto } from '../wardrobe/preparePhoto.js';
 import { getRepositoryErrorMessage } from '../wardrobe/errorMessages.js';
 import { forecastTemperature, townLabel, type Town } from '../../weather/weather.js';
 import { autoLabel } from './autoLabel.js';
+import { useUiSettings } from './useUiSettings.js';
 import { statusLabels, type Confirmation, type LocationAction, type Message, type PendingLocation, type PhotoDraft, type StylistProps } from './stylistTypes.js';
 
 export function useStylist({ repository, agent, outfits, photos, weather }: StylistProps) {
   const [garments, setGarments] = useState<readonly Garment[]>([]);
+  const [wearHistory, setWearHistory] = useState<readonly WearHistoryEntry[]>([]);
+  const [wearConfirmation, setWearConfirmation] = useState<OutfitProposal | null>(null);
+  const [finishReview, setFinishReview] = useState<WearRecord | null>(null);
+  const [feedbackWearId, setFeedbackWearId] = useState<string | null>(null);
   const [messages, setMessages] = useState<Message[]>([]);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState('');
   const [technicalError, setTechnicalError] = useState('');
   const [confirmation, setConfirmation] = useState<Confirmation | null>(null);
   const [draft, setDraft] = useState<PhotoDraft | null>(null);
-  const [town, setTown] = useState<Town | null>(null);
+  const uiSettings = useUiSettings();
+  const { town } = uiSettings;
   const [forecast, setForecast] = useState<OutfitWeatherContext | null>(null);
   const [pendingLocation, setPendingLocation] = useState<PendingLocation | null>(null);
   const [townChoices, setTownChoices] = useState<readonly Town[]>([]);
@@ -41,24 +47,26 @@ export function useStylist({ repository, agent, outfits, photos, weather }: Styl
     if (draftUrl.current) URL.revokeObjectURL(draftUrl.current);
     draftUrl.current = null; setDraft(null);
   }
-  function invalidateResults() {
+  function invalidateResults(text = 'Your wardrobe changed. Ask me for a fresh outfit.') {
     setOutfitRetry(null);
     setMessages(value => value.map(message => message.outfits ? { ...message, outfits: undefined,
-      text: 'Your wardrobe changed. Ask me for a fresh outfit.' } : message));
+      text } : message));
   }
   function cancel() {
     if (writing.current) return;
     ++sequence.current; active.current?.abort(); active.current = null;
-    setBusy(null); setConfirmation(null); setError('');
+    setBusy(null); setConfirmation(null); setWearConfirmation(null); setFinishReview(null); setError('');
     setOutfitRetry(null);
   }
   const refresh = useCallback(async () => {
     const read = ++readSequence.current;
     try {
-      const result = await repository.listGarments();
+      const [result, history] = await Promise.all([repository.listGarments(), repository.listWearHistory()]);
       if (!mounted.current || read !== readSequence.current) return;
       if (result.ok) setGarments(result.value);
       else setError('Your wardrobe couldn’t be loaded. Please reload and try again.');
+      if (history.ok) setWearHistory(history.value);
+      else setError('Your outfit history couldn’t be loaded. Please reload before changing what you’re wearing.');
     } catch { if (mounted.current && read === readSequence.current) setError('Your wardrobe couldn’t be loaded. Please reload and try again.'); }
   }, [repository]);
   useEffect(() => {
@@ -67,7 +75,7 @@ export function useStylist({ repository, agent, outfits, photos, weather }: Styl
     const focus = () => {
       // Cross-tab changes invalidate displayed suggestions/confirmations. Local
       // model preparation may itself move focus, so don't interrupt its download.
-      if (!writing.current) { setConfirmation(null); invalidateResults(); void refresh(); }
+      if (!writing.current) { setConfirmation(null); setWearConfirmation(null); setFinishReview(null); invalidateResults(); void refresh(); }
     };
     window.addEventListener('focus', focus);
     return () => {
@@ -108,7 +116,7 @@ export function useStylist({ repository, agent, outfits, photos, weather }: Styl
   }
 
   async function useTown(chosen: Town, pending: PendingLocation, signal: AbortSignal, check: () => void) {
-    setTown(chosen); setTownChoices([]); setBusy('Checking the forecast…');
+    check(); uiSettings.rememberFirstTown(chosen); setTownChoices([]); setBusy('Checking the forecast…');
     const result = await weather.forecast(chosen, pending.day, signal, pending.time); check();
     if (!result.ok) { setForecast(null); setError(result.error.message); return; }
     setForecast(result.value);
@@ -149,10 +157,14 @@ export function useStylist({ repository, agent, outfits, photos, weather }: Styl
         const result = await agent.prepare(signal, value => { if (!signal.aborted) setBusy(`Getting ready… ${Math.round(value * 100)}%`); }); check();
         if (!result.ok) { setError(result.error.message); return; } ready.current = true; setBusy('Thinking…');
       }
-      const current = await repository.listGarments(); check();
-      if (!current.ok) { setError('Your wardrobe couldn’t be read. Please try again.'); return; }
-      setGarments(current.value);
-      const context: ChatContext = { town: town ? townLabel(town) : null, pending: pendingLocation, selectedGarmentId, ...(lastOutfit.current ? {lastOutfit:lastOutfit.current} : {}) };
+      const [current, history] = await Promise.all([repository.listGarments(), repository.listWearHistory()]); check();
+      if (!current.ok || !history.ok) { setError('Your wardrobe couldn’t be read. Please try again.'); return; }
+      setGarments(current.value); setWearHistory(history.value);
+      const latest = [...messages].reverse().find(message => message.outfits?.output.kind === 'OUTFITS')?.outfits?.output;
+      const proposals = latest?.kind === 'OUTFITS' ? latest.proposals : [];
+      const activeWears = history.value.filter(entry => entry.wear.finishedAt === null);
+      const context: ChatContext = { town: town ? townLabel(town) : null, pending: pendingLocation, selectedGarmentId,
+        suggestedOutfitCount: proposals.length, activeWearCount: activeWears.length, ...(lastOutfit.current ? {lastOutfit:lastOutfit.current} : {}) };
       const planned = await agent.plan({ turns, garments: current.value, context, signal }); check();
       if (!planned.ok) { setError(planned.error.message); return; }
       setLastSource(planned.value.inferenceSource);
@@ -162,6 +174,20 @@ export function useStylist({ repository, agent, outfits, photos, weather }: Styl
       setPendingLocation(null); setTownChoices([]);
       if (action.action === 'SHOW_WARDROBE') { setWardrobeOpen(true); say('Here’s your wardrobe. Tap a piece if you’d like to change anything.'); return; }
       if (action.action === 'ADD_PHOTO') { say('Tap + to add a photo of one piece. I’ll suggest its name and details.'); return; }
+      if (action.action === 'WEAR_OUTFIT') {
+        const number = action.outfitNumber ?? (proposals.length === 1 ? 1 : null);
+        const proposal = number === null ? undefined : proposals[number - 1];
+        if (!proposal) { say(proposals.length ? 'Which outfit would you like? Tap Wear this on your choice.' : 'Ask me for an outfit first, then choose the one you’d like to wear.'); return; }
+        const valid = validateOutfitProposal(proposal, current.value);
+        if (!valid.ok) { invalidateResults(); setError('Those pieces changed. Ask me for a fresh outfit before wearing it.'); return; }
+        setWardrobeOpen(false); setWearConfirmation(proposal); return;
+      }
+      if (action.action === 'FINISH_WEAR') {
+        setWardrobeOpen(false);
+        if (activeWears.length === 1) setFinishReview(activeWears[0].wear);
+        else say(activeWears.length ? 'Which outfit are you done with? Tap Done wearing on that outfit.' : 'You haven’t marked an outfit as wearing yet.');
+        return;
+      }
       const target = planned.value.target;
       const garment = target && current.value.find(item => item.id === target.id);
       if (!garment || garment.revision !== target?.revision) { setError('That piece changed. Please select it again.'); return; }
@@ -258,10 +284,57 @@ export function useStylist({ repository, agent, outfits, photos, weather }: Styl
   }
 
   function propose(change: Confirmation) { if (writing.current || busy) return; cancel(); setWardrobeOpen(false); setSelectedGarmentId(change.garment.id); setConfirmation(change); }
+  function proposeWear(proposal: OutfitProposal) {
+    if (writing.current || busy) return;
+    cancel(); setWardrobeOpen(false); setWearConfirmation(proposal);
+  }
+  function beginFinish(wear: WearRecord) {
+    if (writing.current || busy) return;
+    cancel(); setWardrobeOpen(false); setFinishReview(wear);
+  }
+  async function confirmWear() {
+    if (writing.current || busy || !wearConfirmation) return;
+    const proposal = wearConfirmation;
+    writing.current = true; setBusy('Saving your outfit…'); setError('');
+    try {
+      const result = await repository.confirmWear({ proposal });
+      if (!mounted.current) return;
+      setWearConfirmation(null); await refresh();
+      if (!result.ok) { setError(result.error.code === 'TRANSACTION_FAILED' ? 'Your outfit didn’t save. Nothing changed. Please try again.' : getRepositoryErrorMessage(result.error.code)); return; }
+      invalidateResults('Your chosen outfit is shown below.'); setFeedbackWearId(null);
+      say('You’re all set. I’ve marked these pieces as wearing. Tell me when you’re done.');
+    } catch { if (mounted.current) { setWearConfirmation(null); setError('Your outfit couldn’t be saved. Please check what you’re wearing before trying again.'); void refresh(); } }
+    finally { writing.current = false; if (mounted.current) setBusy(null); }
+  }
+  async function finishWear(items: Parameters<WardrobeRepositoryV1['finishWear']>[0]['items']) {
+    if (writing.current || busy || !finishReview) return;
+    const wear = finishReview;
+    writing.current = true; setBusy('Putting your pieces away…'); setError('');
+    try {
+      const result = await repository.finishWear({ wearRecordId: wear.id, expectedRevision: wear.revision, items });
+      if (!mounted.current) return;
+      await refresh();
+      if (!result.ok) { setError(result.error.code === 'TRANSACTION_FAILED' ? 'That didn’t save. Your pieces are still marked as wearing. Please try again.' : getRepositoryErrorMessage(result.error.code)); return; }
+      setFinishReview(null); invalidateResults(); setFeedbackWearId(wear.id);
+      say('All done. Your pieces are back in the wardrobe with the status you chose.');
+    } catch { if (mounted.current) { setError('That couldn’t be completed. Please check your wardrobe before trying again.'); void refresh(); } }
+    finally { writing.current = false; if (mounted.current) setBusy(null); }
+  }
+  async function saveFeedback(wearRecordId: string, score: OutfitRating['score']) {
+    if (writing.current || busy) return false;
+    writing.current = true; setBusy('Saving your feedback…'); setError('');
+    try {
+      const result = await repository.saveRating({ wearRecordId, score });
+      if (!mounted.current) return false;
+      if (!result.ok) { setError('Your feedback didn’t save. Please try again.'); return false; }
+      await refresh(); return true;
+    } catch { if (mounted.current) setError('Your feedback couldn’t be saved. Please try again.'); return false; }
+    finally { writing.current = false; if (mounted.current) setBusy(null); }
+  }
   async function deleteAll() {
     if (writing.current) return false;
     cancel(); clearDraft(); invalidateResults(); setMessages([]); setPendingLocation(null); setTownChoices([]);
-    setConfirmation(null); setTown(null); setForecast(null); setSelectedGarmentId(null); setLastSource(null); setTechnicalError('');
+    setConfirmation(null); setFeedbackWearId(null); setForecast(null); setSelectedGarmentId(null); setLastSource(null); setTechnicalError('');
     ready.current = false; lastOutfit.current = undefined; agent.reset?.(); outfits.reset?.();
     writing.current = true; setBusy('Clearing your wardrobe…');
     try {
@@ -269,14 +342,17 @@ export function useStylist({ repository, agent, outfits, photos, weather }: Styl
       if (!mounted.current) return false;
       await refresh();
       if (!result.ok) { setError(getRepositoryErrorMessage(result.error.code)); return false; }
+      if (!uiSettings.resetSettings()) { setError('Your wardrobe was deleted, but saved settings couldn’t be removed. Please try deleting again.'); return false; }
       return true;
     } catch { if (mounted.current) setError('Your data couldn’t be cleared. Please try again.'); return false; }
     finally { writing.current = false; if (mounted.current) setBusy(null); }
   }
-  function clearChat() { if (writing.current) return; cancel(); clearDraft(); ready.current = false; lastOutfit.current = undefined; agent.reset?.(); outfits.reset?.(); setMessages([]); setPendingLocation(null); setTownChoices([]); setSelectedGarmentId(null); }
+  function clearChat() { if (writing.current) return; cancel(); clearDraft(); ready.current = false; lastOutfit.current = undefined; agent.reset?.(); outfits.reset?.(); setMessages([]); setPendingLocation(null); setTownChoices([]); setSelectedGarmentId(null); setFeedbackWearId(null); }
   function stop() { const sentPhoto = busy === 'Looking at your photo…'; cancel(); if (sentPhoto) setError('Stopped. A photo already sent may still be processed by Google.'); }
 
-  return { garments, messages, busy, error, technicalError, confirmation, draft, town, forecast, pendingLocation, townChoices,
+  return { ...uiSettings, garments, wearHistory, wearConfirmation, finishReview, feedbackWearId, setFeedbackWearId,
+    activeWears: wearHistory.filter(entry => entry.wear.finishedAt === null), proposeWear, beginFinish, confirmWear, finishWear, saveFeedback, setWearConfirmation, setFinishReview,
+    messages, busy, error, technicalError, confirmation, draft, forecast, pendingLocation, townChoices,
     wardrobeOpen, selectedGarmentId, lastSource, canSkipWeather, canRetryOutfit: !!outfitRetry, retryOutfit, canCancel: !writing.current, setWardrobeOpen, setSelectedGarmentId,
     setDraft, setConfirmation, send, cancel: stop, selectPhoto, analyzePhoto, manualPhoto, savePhoto, confirmChange,
     propose, chooseTown, skipWeather, askTown, deleteAll, clearChat, clearPhoto: () => { cancel(); clearDraft(); }, refresh };

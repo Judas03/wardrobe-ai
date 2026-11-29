@@ -42,3 +42,7 @@ exports/
 *.tsbuildinfo
 playwright-report/
 test-results/
+
+# Internal notes and local-only material
+docs/internal/
+private/

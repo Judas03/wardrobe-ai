@@ -28,19 +28,14 @@ The check completes initial installation/save, stops the server, fully closes Ch
 
 This passed in headless desktop Chrome. It is separate from live photo AI, the controlled AI browser regression, physical-device testing and deployment.
 
-## Collaborator next step
+## Manual acceptance
 
-Start a new verification branch from the current `origin/ai-outfits` integration rather than replacing it with the older storage snapshot. Preserve its real AI wiring, exact disclosure, fresh per-send consent, edit/analysis approval resets, explicit initial availability, stale-read guards and save-during-analysis guard. The reviewed cancellation helper is optional; reconcile these behaviors if retaining it in a future refactor.
+Use a synthetic or non-sensitive piece. Wait for offline readiness, stop the preview, disconnect, close/reopen the app, inspect its photo, edit status and manually add another piece. Verify persistence after another reopen. On-device inference additionally needs a successful model preparation and fresh disconnected request.
 
-1. Run typecheck, the current tests, build, and the offline browser check. Use `npm` on a normal Node setup; the local wrapper is ignored and need not exist on another machine.
-2. Independently repeat the production-preview flow in a regular Chrome profile at the separate origin. Use a synthetic or non-sensitive manually entered garment: wait for offline readiness, stop the preview, disconnect, close/reopen the app, inspect the photo, edit tags/status, manually add a garment, and close/reopen again. Record browser/version and results without personal records or tokens.
-3. Verify the update notice with two app tabs: keep an unsaved review open, serve a changed build, and confirm no automatic reload discards it. Save work and close all app tabs, then reopen and verify the update and stored wardrobe. This multi-tab update case has not been accepted by the automated check.
-4. Add focused component/browser regression coverage for approval invalidation after edits/failed or cancelled analysis, saving during an outstanding analysis, and concurrent rereads. Current helper-only tests do not exercise the form integration.
+For updates, keep an unsaved review open in a second tab, serve a changed build and check that no automatic reload discards it. Save drafts, close all app tabs and reopen to apply the update. Multi-tab updates, real-camera orientation and physical-device/installed-PWA acceptance remain separate checks.
 
-Return the verification commit, command results and any reproducible issue. Keep shared v1 contracts and dependency pins unchanged unless a concrete defect requires a reviewed change. Real-camera orientation and physical-device/installed-PWA acceptance remain separate checks.
-
-The AI track now includes bounded on-device outfit suggestions and a separate actual `inferenceSource` acceptance command. See [outfit recommendations](OUTFIT-RECOMMENDATIONS.md). Offline wardrobe access alone does not establish offline AI.
+Offline wear confirmation, active-wear reload, finishing and feedback are exercised by `npm run check:wear:live`. Local data remains scoped to each browser profile and origin; different preview ports do not share a wardrobe.
 
 ## Update behavior reference
 
-The PWA plugin's [official update guide](https://vite-pwa-org.netlify.app/guide/auto-update) describes the automatic-reload tradeoff for apps with forms. This implementation uses a waiting worker with an update notice; its multi-tab lifecycle still needs the collaborator acceptance above.
+The PWA plugin's [official update guide](https://vite-pwa-org.netlify.app/guide/auto-update) describes the automatic-reload tradeoff for apps with forms. This implementation uses a waiting worker with an update notice; its multi-tab lifecycle needs the manual acceptance above.

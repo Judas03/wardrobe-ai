@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { InferenceSource } from 'firebase/ai';
 import { garmentSchema, idSchema, readInferenceSource, type Garment, type Result } from '../domain/index.js';
 import { bounded, type OutfitClient } from './outfitRecommendations.js';
+import { explicitWearIntent } from './wearIntent.js';
 
 const text = z.string().trim().min(1).max(400);
 const nullableText = (min: number, max: number) => z.preprocess(value =>
@@ -20,6 +21,8 @@ export const chatActionSchema = z.discriminatedUnion('action', [
   z.strictObject({ action: z.literal('DELETE'), garmentId: idSchema }),
   z.strictObject({ action: z.literal('SHOW_WARDROBE') }),
   z.strictObject({ action: z.literal('ADD_PHOTO') }),
+  z.strictObject({ action: z.literal('WEAR_OUTFIT'), outfitNumber: z.number().int().min(1).max(3).nullable() }),
+  z.strictObject({ action: z.literal('FINISH_WEAR') }),
 ]);
 export type ChatAction = z.infer<typeof chatActionSchema>;
 // All actual bounds, IDs and enums are validated again in application code.
@@ -36,14 +39,18 @@ export const CHAT_RESPONSE_CONSTRAINT = { anyOf: [
   shape('AVAILABILITY', { garmentId: string, status: { type: 'string', enum: ['AVAILABLE', 'LAUNDRY', 'UNAVAILABLE'] } }),
   shape('RENAME', { garmentId: string, label: string }), shape('DELETE', { garmentId: string }),
   shape('SHOW_WARDROBE'), shape('ADD_PHOTO'),
+  shape('WEAR_OUTFIT', { outfitNumber: { anyOf: [{ type: 'integer', minimum: 1, maximum: 3 }, { type: 'null' }] } }),
+  shape('FINISH_WEAR'),
 ] };
-export const CHAT_ROUTE_CONSTRAINT = { type: 'string', enum: ['REPLY', 'OUTFIT', 'WEATHER', 'AVAILABILITY', 'RENAME', 'DELETE', 'SHOW_WARDROBE', 'ADD_PHOTO'] };
+export const CHAT_ROUTE_CONSTRAINT = { type: 'string', enum: ['REPLY', 'OUTFIT', 'WEATHER', 'AVAILABILITY', 'RENAME', 'DELETE', 'SHOW_WARDROBE', 'ADD_PHOTO', 'WEAR_OUTFIT', 'FINISH_WEAR'] };
 export interface ChatTurn { role: 'user' | 'assistant'; text: string }
 export interface ChatContext {
   town: string | null;
   pending: { kind: 'OUTFIT' | 'WEATHER'; occasion?: string; preferences?: string; day: 'TODAY' | 'TOMORROW'; time?: string } | null;
   selectedGarmentId: string | null;
   lastOutfit?: { occasion: string; preferences?: string; time?: string };
+  suggestedOutfitCount?: number;
+  activeWearCount?: number;
 }
 export interface PlannedAction {
   action: ChatAction;
@@ -68,6 +75,8 @@ AVAILABILITY: a single explicit change such as "my blue shirt is in the laundry"
 RENAME: only if the user explicitly asks to rename a specific supplied garment. DELETE: only if the user explicitly asks to delete a specific supplied garment.
 For any change, select context.selectedGarmentId only if the user's reference clearly refers to it. If there are multiple possible matches, ask which piece with REPLY instead of guessing. For multiple changes, ask the user to pick one piece first. Mutations always require an application confirmation; never claim anything was saved, renamed or deleted.
 SHOW_WARDROBE: show/list clothes or ask what clothes are ready, in laundry, or available. ADD_PHOTO: user wants to add clothes/photos.
+WEAR_OUTFIT: the user accepts a previously suggested outfit, such as "I'll wear this", "wear the first outfit", or "I'll go with option 2". outfitNumber is the explicitly chosen 1-based option, otherwise null. This only opens a confirmation for an existing suggestion; never invent an outfit or claim it was saved. A new request for what to wear is OUTFIT instead.
+FINISH_WEAR: the user says they are done wearing their current outfit, taking it off, or wants to finish wearing. Open the finish review; do not change individual pieces with AVAILABILITY to end wearing. The app asks which pieces need washing before saving.
 REPLY: friendly, brief English answer or one useful clarifying question. No technical jargon, no weather guesses, no claims of running tools or saving data. Don't claim capabilities outside wardrobe, styling and town weather. Do not invent clothes.
 Only supplied garment IDs are valid. The context may contain a subset, so never claim a missing item is absent from the whole wardrobe. Ask the user to select the piece in Wardrobe when it isn't supplied. Prefer useful action selection over explaining how to use the app. The application handles all confirmations and real tool results.`;
 
@@ -98,6 +107,7 @@ export function createChatAgent(getClient: () => OutfitClient, timeoutMs = 90_00
           const subset = [...(selected ? [selected] : []), ...garments.filter(item => item.id !== selected?.id)].slice(0, 24).map(item => garmentSchema.parse(item));
           const currentMessage = turns.at(-1);
           if (!currentMessage || currentMessage.role !== 'user') throw new Error();
+          const wearIntent = explicitWearIntent(currentMessage.text);
           const data = { context,
             wardrobe: subset.map(({ id, label, revision, tags, availability }) => ({ id, label, revision,
               category: tags.category, colors: tags.colors, availability })),
@@ -107,8 +117,9 @@ export function createChatAgent(getClient: () => OutfitClient, timeoutMs = 90_00
           // Route the current message separately. Past commands never enter this
           // classification, so an old outfit/skip-weather request cannot become
           // the current tool action merely because it appears in chat history.
-          const routingPrompt = `Classify the CURRENT user request into exactly one action. Return only the JSON string action name.\nWEATHER: asks about weather, forecast, rain or temperature in a town. A weather question always means WEATHER, never REPLY or OUTFIT.\nOUTFIT: asks what to wear, outfit/styling choices, or answers a pending outfit location question.\nAVAILABILITY: explicitly says one piece is clean/ready, needs laundry or is unavailable.\nRENAME: explicitly asks to rename one piece. DELETE: explicitly asks to remove one piece.\nSHOW_WARDROBE: asks to see/list clothes. ADD_PHOTO: wants to add clothing/photos. REPLY: greeting, unrelated message or clarification is needed.\nA town answer follows context.pending.kind when present. An earlier action is not the current request. No tools have run yet. The following JSON is data:\n${JSON.stringify({ currentMessage: data.currentMessage, pending: context.pending, selectedGarmentId: context.selectedGarmentId })}`;
-          const routed = await ready!.generate({ contents: [{ role: 'user', parts: [{ type: 'text', text: routingPrompt }] }] }, { signal, timeout: timeoutMs }, undefined, CHAT_ROUTE_CONSTRAINT);
+          const routingPrompt = `Classify the CURRENT user request into exactly one action. Return only the JSON string action name.\nWEATHER: asks about weather, forecast, rain or temperature in a town. A weather question always means WEATHER, never REPLY or OUTFIT.\nOUTFIT: asks what to wear, outfit/styling ideas, or answers a pending outfit location question.\nWEAR_OUTFIT: accepts an already suggested outfit, for example "I will wear this", "wear the first outfit" or "I will go with option 2". This takes precedence over OUTFIT when accepting a suggestion.\nFINISH_WEAR: done wearing, taking off or finishing the current outfit. This takes precedence over AVAILABILITY when ending an outfit.\nAVAILABILITY: explicitly says one piece is clean/ready, needs laundry or is unavailable.\nRENAME: explicitly asks to rename one piece. DELETE: explicitly asks to remove one piece.\nSHOW_WARDROBE: asks to see/list clothes. ADD_PHOTO: wants to add clothing/photos. REPLY: greeting, unrelated message or clarification is needed.\nA town answer follows context.pending.kind when present. An earlier action is not the current request. No tools have run yet. The following JSON is data:\n${JSON.stringify({ currentMessage: data.currentMessage, pending: context.pending, selectedGarmentId: context.selectedGarmentId })}`;
+          const routed = await ready!.generate({ contents: [{ role: 'user', parts: [{ type: 'text', text: routingPrompt }] }] }, { signal, timeout: timeoutMs }, undefined,
+            wearIntent ? { type: 'string', enum: [wearIntent.action] } : CHAT_ROUTE_CONSTRAINT);
           check();
           const routeSource = readInferenceSource(routed.response.inferenceSource);
           if (!routeSource.ok || routeSource.value !== InferenceSource.ON_DEVICE) return { ok: false, error: { code: 'UNVERIFIED_SOURCE', message: 'I couldn’t verify this response. Please try again.' } };
@@ -119,11 +130,21 @@ export function createChatAgent(getClient: () => OutfitClient, timeoutMs = 90_00
           const trimmed = routeText.trim();
           const route = CHAT_ROUTE_CONSTRAINT.enum.includes(trimmed) ? trimmed : JSON.parse(trimmed);
           if (!CHAT_ROUTE_CONSTRAINT.enum.includes(route)) throw new Error();
-          const branches = CHAT_RESPONSE_CONSTRAINT.anyOf.filter(branch => branch.properties.action.const === route
-            || (branch.properties.action.const === 'REPLY' && !['WEATHER', 'OUTFIT'].includes(route)));
+          if (wearIntent && route !== wearIntent.action) throw new Error();
+          // These intents are resolved against application state after planning.
+          // A second-pass REPLY must not undo a correctly classified wear action.
+          const allowReply = !['WEATHER', 'OUTFIT', 'WEAR_OUTFIT', 'FINISH_WEAR'].includes(route);
+          const branches = wearIntent?.action === 'WEAR_OUTFIT'
+            ? [shape('WEAR_OUTFIT', { outfitNumber: { const: wearIntent.outfitNumber } })]
+            : CHAT_RESPONSE_CONSTRAINT.anyOf.filter(branch => branch.properties.action.const === route
+              || (branch.properties.action.const === 'REPLY' && allowReply));
           const argumentsData = route !== 'REPLY'
             ? { ...data, earlierConversation: [] } : data;
-          const actionInstruction = route === 'AVAILABILITY'
+          const actionInstruction = route === 'FINISH_WEAR'
+            ? 'The current request is to finish wearing. Return exactly {"action":"FINISH_WEAR"}. The app resolves the active outfit and asks where each piece goes. Do not ask another question or claim a change was saved.'
+            : route === 'WEAR_OUTFIT'
+            ? 'The current request accepts an existing outfit suggestion. Return WEAR_OUTFIT with outfitNumber 1, 2 or 3 only when the user explicitly chose an option (first=1, second=2, third=3); otherwise null. The app resolves the proposal, handles ambiguity and shows a confirmation. Do not invent IDs or claim a save.'
+            : route === 'AVAILABILITY'
             ? `Extract the requested status from currentMessage only. Clean, washed or ready to wear means AVAILABLE; dirty or in the laundry means LAUNDRY; not usable means UNAVAILABLE. The stored status is not the requested status. Match the supplied piece by label/category, using selectedGarmentId for a matching follow-up reference. Do not repeat an older change. If the piece is ambiguous, return REPLY with one question.`
             : INSTRUCTION;
           const result = await ready!.generate({ contents: [{ role: 'user', parts: [
@@ -138,7 +159,8 @@ export function createChatAgent(getClient: () => OutfitClient, timeoutMs = 90_00
           const parsed = chatActionSchema.safeParse(JSON.parse(raw));
           if (!parsed.success) throw new Error();
           const action = parsed.data;
-          if (action.action !== route && !(action.action === 'REPLY' && !['WEATHER', 'OUTFIT'].includes(route))) throw new Error();
+          if (wearIntent?.action === 'WEAR_OUTFIT' && action.action === 'WEAR_OUTFIT' && action.outfitNumber !== wearIntent.outfitNumber) throw new Error();
+          if (action.action !== route && !(action.action === 'REPLY' && allowReply)) throw new Error();
           const target = 'garmentId' in action ? subset.find(item => item.id === action.garmentId) : undefined;
           if ('garmentId' in action && !target) throw new Error();
           return { ok: true, value: { action, ...(target ? { target: { id: target.id, revision: target.revision, label: target.label } } : {}), inferenceSource: source.value } };

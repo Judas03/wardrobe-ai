@@ -20,7 +20,11 @@ npm run dev -- --port 5173 --strictPort
 
 Open http://127.0.0.1:5173 in supported desktop Chrome. First chat use may download the browser model. Add a photo with **+**, choose **Analyze photo**, review the suggested name/details and choose **Save to wardrobe**. No name typing is required. To get an outfit, have a ready-to-wear top and bottom or a one-piece, then chat naturally—for example, “Dinner with friends tomorrow.” The assistant can ask which town and check a forecast, or you can ask to skip weather.
 
-The Wardrobe tab shows photos and availability. Settings contains backup, data deletion, storage persistence and connection details. Clothes restore in the same origin/browser profile. Chat and selected town currently clear on reload. Local browser data can be evicted, so keep downloaded backups.
+Choose **Wear this** on a suggestion, or say “I’ll wear the first outfit.” Review and confirm to mark those pieces as wearing. The active outfit stays visible across New chat and reload. Say “I’m done wearing this” or tap **Done wearing**, choose Ready to wear/Needs washing for every piece, then **Finish wearing**. Optional 1–5 feedback is saved locally and supplied as bounded context for future suggestions. **Wardrobe → Recently worn** shows the last six finished outfits and lets you review or update feedback.
+
+The stylist also has a bundled [fashion study guide](docs/FASHION-KNOWLEDGE.md), based on reviewed university/museum design teaching and your outfit ratings. It adds relevant color, pattern, balance and proportion guidance to recommendations without extra forms or live research requests. Your current preferences take priority, and unknown fit/fabric details stay unknown.
+
+The Wardrobe tab shows photos and availability. Tell the stylist your town once; it becomes the saved default across new chats and reloads. A one-off forecast elsewhere does not replace it. Change or forget it in **Settings → Weather location**. Use **New chat** in the top toolbar to start over immediately; only an unsaved photo asks before discarding. **Settings → Appearance** offers System, Light and Dark, with a quick theme toggle in the toolbar. These preferences and clothes restore in the same origin/browser profile; chat clears on reload. Settings also contains backups, data deletion and storage persistence. Browser data can be evicted, so keep downloaded backups.
 
 Private Firebase configuration belongs in ignored `.env.local`; `.env.example` has placeholders only. Do not share debug tokens. Dependencies are pinned in `package-lock.json`.
 
@@ -32,22 +36,28 @@ npm test
 npm run check:sdk
 npm run check:wardrobe
 npm run build
+# After staging the intended public files:
+npm run check:public
 # With the development server running:
 npm run check:chat:browser
+npm run check:preferences:browser
+npm run check:wear:browser
 # Separate production previews, owned by the checks:
 npm run check:offline:browser
 npm run check:chat:live
+npm run check:wear:live
+npm run check:styling:live
 ```
 
-151 tests cover the storage/domain contracts, transactional rollback, photo adapter, bounded outfit inference, chat planner and weather adapter. The controlled chat browser check covers the real UI, image decoder and IndexedDB with controlled model/weather responses, confirmation and stale-result guards, automatic names, restoration and a 390px layout. Private evidence stays under ignored `.local/`.
+200 tests cover the storage/domain contracts, transactional rollback, photo adapter, bounded outfit inference, chat planner and weather adapter. The controlled chat browser check covers the real UI, image decoder and IndexedDB with controlled model/weather responses, confirmation and stale-result guards, automatic names, restoration and a 390px layout. The preferences check verifies saved towns, one-off destinations, location editing, theme persistence, system appearance changes, new-chat cancellation and 320px/390px layouts. The wear check covers start/finish review, stale and failed writes, duplicate-submit guards, restoration, offline finishing/feedback, rating context and responsive layouts. Generated reports and browser profiles stay under ignored `.local/`.
 
-The production offline check closes Chrome completely, stops the server, reopens the same isolated profile with networking and HTTP cache disabled, verifies photos and local editing, adds another piece offline, restarts again and confirms deletion. Only packaged app files enter service-worker caches. Weather and cloud photo analysis need a connection. Fresh local model inference is a separate live check; a saved page or model-ready state alone does not establish it.
+The production offline check closes Chrome completely, stops the server, reopens the same isolated profile with networking and HTTP cache disabled, verifies the saved dark theme, photos and local editing, adds another piece offline, restarts again and confirms deletion. Only packaged app files enter service-worker caches. Weather and cloud photo analysis need a connection. Fresh local model inference is a separate live check; a saved page or model-ready state alone does not establish it.
 
-The live chat check uses the actual production app, real local models, real Open-Meteo town weather and synthetic manual garments. It separately checks chat-routed outfit suggestions, confirmation before mutations and a new outfit request after disconnected app reload. It never uses the user's Chrome profile or photos. `check:outfits:live` aliases this current live check. The earlier controlled `check:wardrobe:browser` and `check:outfits:browser` remain compatibility regressions.
+The live chat check uses the actual production app, real local models, real Open-Meteo town weather and synthetic manual garments. It separately checks chat-routed outfit suggestions, confirmation before mutations and a new outfit request after disconnected app reload. It never uses the user's Chrome profile or photos. `check:outfits:live` aliases this current live check. The controlled wardrobe/outfit browser commands also check compatibility with the shared storage contract.
 
-See [chat experience and evidence boundaries](docs/CHAT-EXPERIENCE.md), [shared contract](docs/CONTRACT-V1.md), [Firebase setup](docs/HACKATHON-SETUP.md), [photo analysis](docs/PHOTO-ANALYSIS.md), [outfit inference](docs/OUTFIT-RECOMMENDATIONS.md) and [offline support](docs/OFFLINE-SUPPORT.md).
+See [chat behavior and validation](docs/CHAT-EXPERIENCE.md), [shared contract](docs/CONTRACT-V1.md), [Firebase setup](docs/HACKATHON-SETUP.md), [photo analysis](docs/PHOTO-ANALYSIS.md), [outfit inference](docs/OUTFIT-RECOMMENDATIONS.md) and [offline support](docs/OFFLINE-SUPPORT.md).
 
-Physical-device/installed-PWA acceptance, broad recommendation quality, fresh live cloud naming and multi-tab update acceptance remain unverified. Earlier cloud photo save/reload was user-confirmed before the chat redesign. Wear-confirmation/finish-wear/rating UI and deployment are separate follow-ups.
+Physical-device/installed-PWA acceptance, broad recommendation quality, fresh live cloud naming and multi-tab update acceptance remain unverified. Real-model chat can occasionally omit a requested outing hour; check the displayed forecast time. Deployment remains separate.
 
 ## License
 

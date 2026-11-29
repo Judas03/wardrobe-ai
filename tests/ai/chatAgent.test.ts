@@ -13,6 +13,44 @@ function setup(output: unknown = { action: 'AVAILABILITY', garmentId: ids.top, s
   return { agent, input, generate, factory };
 }
 describe('local chat action planner', () => {
+  it.each([
+    [{ action: 'WEAR_OUTFIT', outfitNumber: null }, "I'll wear this"],
+    [{ action: 'WEAR_OUTFIT', outfitNumber: 2 }, 'I will go with outfit 2'],
+    [{ action: 'FINISH_WEAR' }, "I'm done wearing this"],
+  ])('plans a wear review without inventing proposal or wear IDs: %j', async (action, message) => {
+    const t = setup(action); await t.agent.prepare(t.input.signal);
+    expect(await t.agent.plan({ ...t.input, turns: [{ role: 'user', text: message }],
+      context: { ...t.input.context, suggestedOutfitCount: 2, activeWearCount: 1 } })).toMatchObject({ ok: true, value: { action } });
+    const prompt = (t.generate.mock.calls[0][0].contents[0].parts[0] as { text: string }).text;
+    expect(prompt).toContain('WEAR_OUTFIT'); expect(prompt).toContain('FINISH_WEAR');
+  });
+  it.each([
+    { action: 'WEAR_OUTFIT', outfitNumber: 0 }, { action: 'WEAR_OUTFIT', outfitNumber: 4 },
+    { action: 'WEAR_OUTFIT', outfitNumber: 1.5 }, { action: 'WEAR_OUTFIT', outfitNumber: 1, proposalId: ids.top },
+    { action: 'FINISH_WEAR', wearRecordId: ids.top },
+  ])('rejects out-of-range outfit choices and invented wear targets: %j', async action => {
+    const t = setup(action); await t.agent.prepare(t.input.signal);
+    expect(await t.agent.plan(t.input)).toMatchObject({ ok: false, error: { code: 'INVALID_RESPONSE' } });
+  });
+  it('does not replace a correctly classified finish request with a second-pass question', async () => {
+    const t = setup({ action: 'FINISH_WEAR' }); await t.agent.prepare(t.input.signal);
+    t.generate.mockImplementation(async (_request, _options, _ids, constraint) => ({ response: { inferenceSource: 'on_device',
+      text: () => JSON.stringify(constraint && 'enum' in constraint ? 'FINISH_WEAR' : { action: 'REPLY', text: 'Which outfit?' }) } }));
+    expect(await t.agent.plan(t.input)).toMatchObject({ ok: false, error: { code: 'INVALID_RESPONSE' } });
+    const constraint = t.generate.mock.calls.at(-1)![3] as { anyOf: { properties: { action: { const: string } } }[] };
+    expect(constraint.anyOf.map(branch => branch.properties.action.const)).toEqual(['FINISH_WEAR']);
+  });
+  it('binds an explicit wear phrase and ordinal to the SDK grammar and still requires verified inference', async () => {
+    const t = setup({ action: 'WEAR_OUTFIT', outfitNumber: 1 }); await t.agent.prepare(t.input.signal);
+    expect(await t.agent.plan({ ...t.input, turns: [{ role: 'user', text: "I'll wear the first outfit." }] })).toMatchObject({ ok: true, value: { action: { action: 'WEAR_OUTFIT', outfitNumber: 1 }, inferenceSource: 'on_device' } });
+    expect(t.generate.mock.calls[0][3]).toEqual({ type: 'string', enum: ['WEAR_OUTFIT'] });
+  });
+  it('rejects a transport that ignores explicit wear intent or changes its chosen option', async () => {
+    for (const output of [{ action: 'WEATHER', town: null, day: 'TODAY' }, { action: 'WEAR_OUTFIT', outfitNumber: 2 }]) {
+      const t = setup(output); await t.agent.prepare(t.input.signal);
+      expect(await t.agent.plan({ ...t.input, turns: [{ role: 'user', text: "I'll wear the first outfit." }] })).toMatchObject({ ok: false, error: { code: 'INVALID_RESPONSE' } });
+    }
+  });
   it('is lazy and binds a proposed change to the supplied revision without writing', async () => {
     const t = setup(); expect(t.factory).not.toHaveBeenCalled();
     expect(await t.agent.plan(t.input)).toMatchObject({ ok: false, error: { code: 'NOT_READY' } });
