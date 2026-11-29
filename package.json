@@ -29,6 +29,7 @@
     "check:public": "node scripts/check-public.mjs",
     "firebase": "node scripts/firebase-cli.mjs",
     "check:visualization:browser": "node scripts/check-visualization-browser.mjs",
+    "check:outfit-board:browser": "node scripts/check-outfit-board-browser.mjs",
     "check:chat-continuity:browser": "node scripts/check-chat-continuity-browser.mjs"
   },
   "dependencies": {
