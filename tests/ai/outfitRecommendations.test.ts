@@ -105,6 +105,39 @@ describe('on-device outfit inference with controlled transports', () => {
     expect(selected.some(item => item.id === ids.top)).toBe(true);
     expect(selected.some(item => item.id === ids.bottom)).toBe(true);
   });
+  it('keeps an available pair of shoes in the bounded subset, even after many accessories', () => {
+    const shoes = garment(crypto.randomUUID(), 'SHOES');
+    const selected = selectOutfitGarments([...Array.from({ length: 30 }, () => garment(crypto.randomUUID(), 'ACCESSORY')), top(), bottom(), shoes]);
+    expect(selected).toHaveLength(24); expect(selected).toContainEqual(shoes);
+  });
+  it('requires a real chosen pair of shoes for both category-slot and legacy UUID responses', async () => {
+    const t = setup(); const shoes = garment(ids.dress, 'SHOES'); t.replace([top(), bottom(), shoes]); await t.ready();
+    for (const output of [valid(), { kind: 'OUTFITS', outfits: [{ top: 'G1', bottom: 'G2', reason: 'No shoes' }] }, { kind: 'OUTFITS', outfits: [{ top: 'G1', bottom: 'G2', shoes: null, reason: 'No shoes' }] }]) {
+      t.generate.mockResolvedValue({ response: { inferenceSource: 'on_device', text: () => JSON.stringify(output) } });
+      expect(await t.run()).toMatchObject({ ok: false, error: { code: 'INVALID_RESPONSE' } });
+    }
+    t.generate.mockResolvedValue({ response: { inferenceSource: 'on_device', text: () => JSON.stringify({ kind: 'OUTFITS', outfits: [{ top: 'G1', bottom: 'G2', shoes: 'G3', reason: 'Includes selected shoes' }] }) } });
+    expect(await t.run()).toMatchObject({ ok: true });
+    const constraint = t.generate.mock.calls[0][3] as { anyOf: { properties: { outfits: { items: { anyOf: { required: string[] }[] } } } }[] };
+    expect(constraint.anyOf[0].properties.outfits.items.anyOf[0].required).toContain('shoes');
+  });
+  it('requires an outfit after an answered clarification and refuses another clarification at runtime', async () => {
+    const t = setup(); await t.ready();
+    t.generate.mockResolvedValue({ response: { inferenceSource: 'on_device', text: () => JSON.stringify({ kind: 'CLARIFICATION', question: 'Any other pants preference?' }) } });
+    expect(await t.run({ allowClarification: false })).toMatchObject({ ok: false, error: { code: 'INVALID_RESPONSE' } });
+    const constraint = t.generate.mock.calls[0][3] as { anyOf: { properties: { kind: { const: string } } }[] };
+    expect(constraint.anyOf.map(item => item.properties.kind.const)).toEqual(['OUTFITS']);
+    expect((t.generate.mock.calls[0][0].contents[0].parts[0] as { text: string }).text).toContain('Return OUTFITS only');
+    t.generate.mockResolvedValue({ response: { inferenceSource: 'on_device', text: () => JSON.stringify(valid()) } });
+    expect(await t.run({ allowClarification: false })).toMatchObject({ ok: true });
+  });
+  it('rejects an avoidable graphic-tee/formal-bottom clash, allowing explicit mixed-style requests', async () => {
+    const t = setup(); const tee = { ...top(), label: 'White graphic t-shirt' };
+    const formal = { ...bottom(), label: 'Formal suit trousers' }; const jeans = { ...garment(ids.dress, 'BOTTOM'), label: 'Black casual jeans' };
+    t.replace([tee, formal, jeans]); await t.ready();
+    expect(await t.run()).toMatchObject({ ok: false, error: { code: 'INVALID_RESPONSE' } });
+    expect(await t.run({ request: { occasion: 'Lunch', preferences: 'Try mixed styles' } })).toMatchObject({ ok: true });
+  });
 
   it('rejects unavailable basics and invalid inputs before model inference', async () => {
     const t = setup(); await t.ready();

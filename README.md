@@ -24,7 +24,9 @@ Choose **Wear this** on a suggestion, or say “I’ll wear the first outfit.”
 
 The stylist also has a bundled [fashion study guide](docs/FASHION-KNOWLEDGE.md), based on reviewed university/museum design teaching and your outfit ratings. It adds relevant color, pattern, balance and proportion guidance to recommendations without extra forms or live research requests. Your current preferences take priority, and unknown fit/fabric details stay unknown.
 
-The Wardrobe tab shows photos and availability. Tell the stylist your town once; it becomes the saved default across new chats and reloads. A one-off forecast elsewhere does not replace it. Change or forget it in **Settings → Weather location**. Use **New chat** in the top toolbar to start over immediately; only an unsaved photo asks before discarding. **Settings → Appearance** offers System, Light and Dark, with a quick theme toggle in the toolbar. These preferences and clothes restore in the same origin/browser profile; chat clears on reload. Settings also contains backups, data deletion and storage persistence. Browser data can be evicted, so keep downloaded backups.
+Each outfit also offers **Show styling guide** for on-device technique choices with local diagrams beside your actual clothes, and **Preview on me** for an optional cloud image. Personal preview is disabled until the owner authorizes paid use and configures an image model. Selecting/reviewing a personal photo is local; every cloud generation needs explicit approval of the exact prepared photos. Personal photos/results are never saved in the app; an optional Save preview downloads a copy. Generic diagrams and generated previews cannot predict fit. See [setup, limitations and live-test steps](docs/OUTFIT-VISUALIZATION.md).
+
+The Wardrobe tab shows photos and availability. Tell the stylist your town once; it becomes the saved default across new chats and reloads. A one-off forecast elsewhere does not replace it. Change or forget it in **Settings → Weather location**. Use **New chat** in the top toolbar to start over immediately; only an unsaved photo asks before discarding. **Settings → Appearance** offers System, Light and Dark, with a quick theme toggle in the toolbar. These preferences, clothes and the active chat restore in the same origin/browser profile. Returning to the tab or selecting a file keeps outfit choices stable. New chat clears the conversation; up to 100 recent messages are saved locally, excluding personal try-on photos, generated previews and pending approvals. Old outfit cards remain visible when clothes change, with stale actions disabled. Settings also contains backups, data deletion and storage persistence. Browser data can be evicted, so keep downloaded backups.
 
 Private Firebase configuration belongs in ignored `.env.local`; `.env.example` has placeholders only. Do not share debug tokens. Dependencies are pinned in `package-lock.json`.
 
@@ -40,6 +42,8 @@ npm run build
 npm run check:public
 # With the development server running:
 npm run check:chat:browser
+npm run check:chat-continuity:browser
+npm run check:visualization:browser
 npm run check:preferences:browser
 npm run check:wear:browser
 # Separate production previews, owned by the checks:
@@ -49,7 +53,7 @@ npm run check:wear:live
 npm run check:styling:live
 ```
 
-200 tests cover the storage/domain contracts, transactional rollback, photo adapter, bounded outfit inference, chat planner and weather adapter. The controlled chat browser check covers the real UI, image decoder and IndexedDB with controlled model/weather responses, confirmation and stale-result guards, automatic names, restoration and a 390px layout. The preferences check verifies saved towns, one-off destinations, location editing, theme persistence, system appearance changes, new-chat cancellation and 320px/390px layouts. The wear check covers start/finish review, stale and failed writes, duplicate-submit guards, restoration, offline finishing/feedback, rating context and responsive layouts. Generated reports and browser profiles stay under ignored `.local/`.
+348 tests cover the storage/domain contracts, transactional rollback, photo adapter, bounded outfit inference, styling techniques/diagrams, personal-preview consent and response validation, chat planner and weather adapter. The controlled chat browser check covers the real UI, image decoder and IndexedDB with controlled model/weather responses, confirmation and stale-result guards, automatic names, restoration and a 390px layout. The preferences check verifies saved towns, one-off destinations, location editing, theme persistence, system appearance changes, new-chat cancellation and 320px/390px layouts. The wear check covers start/finish review, stale and failed writes, duplicate-submit guards, restoration, offline finishing/feedback, rating context and responsive layouts. Generated reports and browser profiles stay under ignored `.local/`.
 
 The production offline check closes Chrome completely, stops the server, reopens the same isolated profile with networking and HTTP cache disabled, verifies the saved dark theme, photos and local editing, adds another piece offline, restarts again and confirms deletion. Only packaged app files enter service-worker caches. Weather and cloud photo analysis need a connection. Fresh local model inference is a separate live check; a saved page or model-ready state alone does not establish it.
 
@@ -57,8 +61,10 @@ The live chat check uses the actual production app, real local models, real Open
 
 See [chat behavior and validation](docs/CHAT-EXPERIENCE.md), [shared contract](docs/CONTRACT-V1.md), [Firebase setup](docs/HACKATHON-SETUP.md), [photo analysis](docs/PHOTO-ANALYSIS.md), [outfit inference](docs/OUTFIT-RECOMMENDATIONS.md) and [offline support](docs/OFFLINE-SUPPORT.md).
 
-Physical-device/installed-PWA acceptance, broad recommendation quality, fresh live cloud naming and multi-tab update acceptance remain unverified. Real-model chat can occasionally omit a requested outing hour; check the displayed forecast time. Deployment remains separate.
+Real personal cloud try-on remains unverified; generation is disabled by default. Physical-device/installed-PWA acceptance, broad recommendation quality, fresh live cloud naming and multi-tab update acceptance remain unverified. Real-model chat can occasionally omit a requested outing hour; check the displayed forecast time. Deployment remains separate.
 
 ## License
 
 [MIT](LICENSE).
+
+If Chrome interrupts a local request or reloads an unfinished conversation, **Continue request** repeats only the unfinished request after a fresh click. It does not replay wardrobe writes or cloud photos automatically. A brief “no” after an outfit preference clarification continues that outfit instead of ending at a forecast.

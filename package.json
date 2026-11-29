@@ -27,7 +27,9 @@
     "check:offline:browser": "node scripts/check-offline-browser.mjs",
     "check:tooling": "node scripts/check-tooling.mjs",
     "check:public": "node scripts/check-public.mjs",
-    "firebase": "node scripts/firebase-cli.mjs"
+    "firebase": "node scripts/firebase-cli.mjs",
+    "check:visualization:browser": "node scripts/check-visualization-browser.mjs",
+    "check:chat-continuity:browser": "node scripts/check-chat-continuity-browser.mjs"
   },
   "dependencies": {
     "dexie": "4.4.7",

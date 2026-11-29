@@ -74,11 +74,22 @@ try {
   if (await b.evaluate(`!!document.querySelector('.chat-error')`)) evidence.safeError = await b.evaluate(`document.querySelector('.chat-error').innerText`);
   assert(await b.evaluate(`!!document.querySelector('.chat-outfit-card')`), 'Real local chat action generates a validated outfit');
   assert(await b.evaluate(`document.querySelector('.stylist-settings').textContent.includes('source: on_device')`));
+  const shoeNames = (await records()).filter(piece => piece.tags.category === 'SHOES').map(piece => piece.label);
+  assert(await b.evaluate(`[...document.querySelectorAll('.chat-outfit-card')].every(card=>[...card.querySelectorAll('.outfit-photo-strip span')].some(node=>${JSON.stringify(shoeNames)}.includes(node.textContent)))`), 'Every real outfit includes an available pair of shoes');
   passed('Natural-language outfit request routes through real local planner and validated on-device outfit service');
   if (stylingStudy) {
     assert((await records()).every(piece=>piece.tags.colors.length===1&&piece.tags.pattern==='solid'));
     evidence.syntheticStyleReasons = await b.evaluate(`[...document.querySelectorAll('.chat-outfit-card > p')].map(node=>node.textContent)`);
     passed('Reviewed synthetic color/pattern metadata reaches real local recommendations with the bundled study guide');
+    await b.click('Show styling guide', true);
+    await b.until(`document.querySelector('.outfit-visualization')?.open`);
+    await b.click('Show how to wear it', true);
+    await b.until(`!!document.querySelector('.styling-steps')||!!document.querySelector('.outfit-visualization [role=alert]')`, 2000);
+    if (!await b.evaluate(`document.querySelector('.styling-steps')?.dataset.inferenceSource==='on_device'`)) evidence.visualGuideFailure = await b.evaluate(`document.querySelector('.outfit-visualization [role=alert]')?.textContent`);
+    assert(await b.evaluate(`document.querySelector('.styling-steps')?.dataset.inferenceSource==='on_device'`), 'New styling techniques pass the real local source and output validators');
+    evidence.visualGuide = await b.evaluate(`({source:document.querySelector('.styling-steps').dataset.inferenceSource,steps:document.querySelectorAll('.styling-steps li').length,diagrams:document.querySelectorAll('.styling-illustration').length})`);
+    await b.click('Close outfit visualization');
+    passed('Real local model chooses bounded styling techniques and app-authored diagrams render without cloud image generation');
   }
   if (!wearOnly) {
     await ask('What is the weather in Bangkok, Thailand tomorrow?');
@@ -129,7 +140,8 @@ try {
   await stopServer(); let unreachable = false; try { await fetch(origin); } catch { unreachable = true; } assert(unreachable);
   await b.send('Network.setCacheDisabled', { cacheDisabled: true });
   await b.send('Network.emulateNetworkConditions', { offline: true, latency: 0, downloadThroughput: 0, uploadThroughput: 0 });
-  await b.reload(); await b.until(`!!document.querySelector('.stylist-welcome')`);
+  await b.reload(); await b.until(`!!document.querySelector('.chat-messages .chat-message')`);
+  await b.click('New chat');
   await ask('Choose an outfit for a casual lunch today. Skip weather.');
   assert(await b.evaluate(`!!document.querySelector('.chat-outfit-card') && document.querySelector('.stylist-settings').textContent.includes('source: on_device')`));
   assert(b.workerResponses.has('/'), 'Offline app is served by service worker');

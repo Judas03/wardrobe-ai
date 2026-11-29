@@ -1,0 +1,45 @@
+import { z } from 'zod';
+import { idSchema, outfitProposalSchema, outfitRequestSchema, reviewedTagsSchema } from '../../domain/index.js';
+import type { Message } from './stylistTypes.js';
+
+export const SAVED_CHAT_KEY = 'wardrobe-active-chat-v1';
+export const SAVED_CHAT_LIMIT = 100;
+const snapshot = z.strictObject({ id: idSchema, revision: z.number().int().positive(), label: z.string().min(1).max(80), tags: reviewedTagsSchema });
+const recommendations = z.strictObject({
+  output: z.union([
+    z.strictObject({ kind: z.literal('OUTFITS'), proposals: z.array(outfitProposalSchema).min(1).max(3) }),
+    z.strictObject({ kind: z.literal('CLARIFICATION'), question: z.string().min(1).max(400) }),
+  ]),
+  garments: z.array(snapshot).max(24), considered: z.number().int().min(0).max(24),
+  totalAvailable: z.number().int().min(0), inferenceSource: z.literal('on_device'),
+});
+const schema = z.strictObject({ schemaVersion: z.literal(1), messages: z.array(z.strictObject({
+  id: idSchema, role: z.enum(['user', 'assistant']), text: z.string().max(2000),
+  outfits: recommendations.optional(), weather: z.custom<NonNullable<Message['weather']>>(value => value != null && outfitRequestSchema.safeParse({ occasion: 'Saved forecast', weather: value }).success).optional(),
+  garmentId: idSchema.optional(),
+  outfitFollowup: outfitRequestSchema.optional(),
+})).max(SAVED_CHAT_LIMIT) });
+type ChatStorage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
+const MAX_CHARS = 1_000_000;
+
+// Explicit metadata allowlist. Drafts, person photos, previews, consent and pending
+// model/mutation operations never enter this record. Restored actions revalidate DB.
+export function readSavedChat(storage: ChatStorage): Message[] {
+  try {
+    const raw = storage.getItem(SAVED_CHAT_KEY);
+    if (!raw || raw.length > MAX_CHARS) return [];
+    const parsed = schema.safeParse(JSON.parse(raw));
+    return parsed.success ? parsed.data.messages : [];
+  } catch { return []; }
+}
+export function writeSavedChat(storage: ChatStorage, messages: readonly Message[]): boolean {
+  try {
+    if (!messages.length) { storage.removeItem(SAVED_CHAT_KEY); return true; }
+    const projected = messages.slice(-SAVED_CHAT_LIMIT).map(({ id, role, text, outfits, weather, garmentId, outfitFollowup }) => ({
+      id, role, text, ...(outfits ? { outfits } : {}), ...(weather ? { weather } : {}), ...(garmentId ? { garmentId } : {}), ...(outfitFollowup ? { outfitFollowup } : {}),
+    }));
+    const text = JSON.stringify(schema.parse({ schemaVersion: 1, messages: projected }));
+    if (text.length > MAX_CHARS) return false;
+    storage.setItem(SAVED_CHAT_KEY, text); return true;
+  } catch { return false; }
+}

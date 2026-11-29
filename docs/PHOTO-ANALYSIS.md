@@ -39,3 +39,7 @@ Use synthetic or non-sensitive photos for checks. A successful cloud request est
 - [Development debug provider and private token registration](https://firebase.google.com/docs/app-check/web/debug-provider)
 
 Reviewed against pinned Firebase 13.4.0 declarations and implementation, including typed content parts and per-request AbortSignal support. Official docs and SDK inspection establish API usage, not successful live operation.
+
+## Separate personal outfit preview
+
+[Personal previews](OUTFIT-VISUALIZATION.md) reuse local image preparation but have their own exact-photo review, explicit per-generation consent, cloud-only image model and App Check client. Analyze photo never authorizes sending a person photo or a multi-garment payload. Personal photos and generated images do not enter wardrobe storage/backups; only an explicit Save preview downloads a generated image. The feature defaults off pending owner authorization of paid use.

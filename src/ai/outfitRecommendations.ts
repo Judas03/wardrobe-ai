@@ -6,6 +6,7 @@ import {
 } from '../domain/index.js';
 import { outfitPrompt } from './outfitProtocol.js';
 import { createOutfitSelection } from './outfitSelection.js';
+import { preferredBottoms } from './garmentDetails.js';
 
 export type OutfitErrorCode = 'NOT_CONFIGURED' | 'NOT_READY' | 'DEVICE_UNAVAILABLE' | 'INVALID_INPUT'
   | 'STORAGE_UNAVAILABLE' | 'NO_OUTFIT' | 'INVALID_RESPONSE' | 'UNVERIFIED_SOURCE'
@@ -45,7 +46,7 @@ export interface OutfitClient {
 export interface OutfitService {
   reset?(): void;
   prepare(input: { signal: AbortSignal; onProgress?: (value: number) => void }): Promise<OperationResult<void>>;
-  recommend(input: { request: OutfitRequest; repository: WardrobeRepositoryV1; signal: AbortSignal }): Promise<OutfitResult>;
+  recommend(input: { request: OutfitRequest; repository: WardrobeRepositoryV1; signal: AbortSignal; allowClarification?: boolean }): Promise<OutfitResult>;
 }
 
 function failure(error: unknown, fallback: OutfitErrorCode): OperationResult<never> {
@@ -80,6 +81,8 @@ export function selectOutfitGarments(garments: readonly Garment[]): readonly Gar
   const anchors = onePiece ? [onePiece] : top && bottom ? [top, bottom] : [];
   if (!anchors.length) throw new OutfitError('NO_OUTFIT');
   const selected = new Set(anchors.map(item => item.id));
+  const shoes = available.find(item => item.tags.category === 'SHOES');
+  if (shoes) selected.add(shoes.id);
   for (const item of available) {
     if (selected.size >= LIMITS.inferenceGarments) break;
     selected.add(item.id);
@@ -113,7 +116,7 @@ export function createOutfitService(getClient: () => OutfitClient,
         return { ok: true, value: undefined };
       } catch (error) { return failure(error, 'DEVICE_UNAVAILABLE'); }
     },
-    async recommend({ request, repository, signal }) {
+    async recommend({ request, repository, signal, allowClarification = true }) {
       const parsed = outfitRequestSchema.safeParse(request);
       if (!parsed.success) return failure(new OutfitError('INVALID_INPUT'), 'INVALID_INPUT');
       const client = ready;
@@ -144,8 +147,8 @@ export function createOutfitService(getClient: () => OutfitClient,
               garmentIds: wear.items.map(item => item.garmentId), score: rating!.score,
             })),
           };
-          const selection = createOutfitSelection(snapshot);
-          const result = await client.generate(outfitPrompt(selection.modelSnapshot, true), { signal, timeout: options.inferenceTimeoutMs ?? 90_000 }, snapshot.availableGarments.map(item => item.id), selection.constraint);
+          const selection = createOutfitSelection(snapshot, allowClarification);
+          const result = await client.generate(outfitPrompt(selection.modelSnapshot, true, allowClarification), { signal, timeout: options.inferenceTimeoutMs ?? 90_000 }, snapshot.availableGarments.map(item => item.id), selection.constraint);
           check();
           const source = readInferenceSource(result.response.inferenceSource);
           if (!source.ok || source.value !== InferenceSource.ON_DEVICE) throw new OutfitError('UNVERIFIED_SOURCE');
@@ -159,11 +162,18 @@ export function createOutfitService(getClient: () => OutfitClient,
           // format; production inference is constrained to category slots.
           const output = outfitModelOutputSchema.safeParse(selection.decode(json) ?? json);
           if (!output.success) throw new OutfitError('INVALID_RESPONSE');
+          if (!allowClarification && output.data.kind === 'CLARIFICATION') throw new OutfitError('INVALID_RESPONSE');
           const requestId = crypto.randomUUID();
           const createdAt = new Date().toISOString();
           const proposals: OutfitProposal[] = [];
           if (output.data.kind === 'OUTFITS') {
             for (const outfit of output.data.outfits) {
+              // This is a product requirement, including legacy UUID transports.
+              // Never silently fill the gap with shoes the model did not choose.
+              if (selected.some(item => item.tags.category === 'SHOES') && !outfit.garmentIds.some(id => selected.some(item => item.id === id && item.tags.category === 'SHOES'))) throw new OutfitError('INVALID_RESPONSE');
+              const top = selected.find(item => outfit.garmentIds.includes(item.id) && item.tags.category === 'TOP');
+              const bottom = selected.find(item => outfit.garmentIds.includes(item.id) && item.tags.category === 'BOTTOM');
+              if (top && bottom && !preferredBottoms(top, selected.filter(item => item.tags.category === 'BOTTOM'), parsed.data).some(item => item.id === bottom.id)) throw new OutfitError('INVALID_RESPONSE');
               const items = outfit.garmentIds.map(garmentId => {
                 const original = snapshot.availableGarments.find(item => item.id === garmentId);
                 if (!original) throw new OutfitError('INVALID_RESPONSE');

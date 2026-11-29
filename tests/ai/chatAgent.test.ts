@@ -45,6 +45,22 @@ describe('local chat action planner', () => {
     expect(await t.agent.plan({ ...t.input, turns: [{ role: 'user', text: "I'll wear the first outfit." }] })).toMatchObject({ ok: true, value: { action: { action: 'WEAR_OUTFIT', outfitNumber: 1 }, inferenceSource: 'on_device' } });
     expect(t.generate.mock.calls[0][3]).toEqual({ type: 'string', enum: ['WEAR_OUTFIT'] });
   });
+  it('binds the reported initial request to the outfit grammar and rejects a classifier that ignores it', async () => {
+    const t = setup({ action: 'REPLY', text: 'Could you clarify pants preferences?' }); await t.agent.prepare(t.input.signal);
+    expect(await t.agent.plan({ ...t.input, turns: [{ role: 'user', text: 'Help me choose an outfit for today.' }] })).toMatchObject({ ok: false, error: { code: 'INVALID_RESPONSE' } });
+    expect(t.generate.mock.calls[0][3]).toEqual({ type: 'string', enum: ['OUTFIT'] });
+    expect(t.generate).toHaveBeenCalledTimes(1);
+  });
+  it('rejects an unrelated status plan for the reported available-pants answer before target extraction', async () => {
+    const t = setup({ action: 'AVAILABILITY', garmentId: ids.top, status: 'AVAILABLE' }); await t.agent.prepare(t.input.signal);
+    expect(await t.agent.plan({ ...t.input, turns: [{ role: 'user', text: 'just use the available pant' }] })).toMatchObject({ ok: false, error: { code: 'INVALID_RESPONSE' } });
+    expect(t.generate).toHaveBeenCalledTimes(1);
+  });
+  it('cannot change existing sneakers when the owner explicitly names pants in a status request', async () => {
+    const t = setup({ action: 'AVAILABILITY', garmentId: ids.top, status: 'AVAILABLE' }); await t.agent.prepare(t.input.signal);
+    const result = await t.agent.plan({ ...t.input, turns: [{ role: 'user', text: 'My pants are clean now' }], garments: [garment(ids.top, 'SHOES'), garment(ids.bottom, 'BOTTOM')] });
+    expect(result).toMatchObject({ ok: false, error: { code: 'INVALID_RESPONSE' } });
+  });
   it('rejects a transport that ignores explicit wear intent or changes its chosen option', async () => {
     for (const output of [{ action: 'WEATHER', town: null, day: 'TODAY' }, { action: 'WEAR_OUTFIT', outfitNumber: 2 }]) {
       const t = setup(output); await t.agent.prepare(t.input.signal);
@@ -82,6 +98,13 @@ describe('local chat action planner', () => {
     const t = setup({ action: 'OUTFIT', town: 'Bangkok', day: 'TOMORROW', occasion: 'Dinner', preferences: null, skipWeather: false });
     await t.agent.prepare(t.input.signal);
     expect(await t.agent.plan(t.input)).toMatchObject({ ok: true, value: { action: { action: 'OUTFIT', day: 'TOMORROW' } } });
+  });
+  it('includes an open outfit-preference question in routing while keeping explicit weather requests distinct', async () => {
+    const t = setup({ action: 'WEATHER', town: 'Bangkok', day: 'TODAY' }); await t.agent.prepare(t.input.signal);
+    await t.agent.plan({ ...t.input, turns: [{ role: 'user', text: 'What is the weather in Bangkok?' }], context: { ...t.input.context, awaitingOutfitClarification: true, lastOutfit: { occasion: 'Lunch' } } });
+    const prompt = (t.generate.mock.calls[0][0].contents[0].parts[0] as { text: string }).text;
+    expect(prompt).toContain('awaitingOutfitClarification'); expect(prompt).toContain('Lunch');
+    expect(prompt).toContain('weather question always means WEATHER');
   });
   it('separates the latest weather question from an older outfit/skip-weather request', async () => {
     const t = setup({ action: 'WEATHER', town: 'Bangkok', day: 'TOMORROW' }); await t.agent.prepare(t.input.signal);

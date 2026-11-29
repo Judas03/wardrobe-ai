@@ -58,4 +58,8 @@ describe('bounded fashion study context', () => {
     expect(text).toContain('Current user preferences override generic design defaults');
     expect(selection.decode({ kind: 'OUTFITS', outfits: [{ top: 'G1', bottom: 'G2', reason: 'A simple combination for lunch.' }] })).toMatchObject({ kind: 'OUTFITS', outfits: [{ garmentIds: [ids.top, ids.bottom] }] });
   });
+  it('uses garment names instead of leaking request-local references in clarification text', () => {
+    const selection = createOutfitSelection(snapshot());
+    expect(selection.decode({ kind: 'CLARIFICATION', question: 'Use G2 with the top (G1)?' })).toMatchObject({ question: 'Use Test BOTTOM with the top?' });
+  });
 });

@@ -37,6 +37,7 @@ async function reopenOffline() {
   assert.equal(b.external.size, 0); assert.deepEqual(b.exceptions, []);
   await b.close({ keepProfile: true }); b = undefined;
   b = await browserSession({ origin, profilePath: profile });
+  await b.send('Page.addScriptToEvaluateOnNewDocument', { source: `(()=>{window.chatStorageQA=[];for(const method of ['getItem','setItem','removeItem']){const original=Storage.prototype[method];Storage.prototype[method]=function(...args){const value=original.apply(this,args);if(args[0]==='wardrobe-active-chat-v1')window.chatStorageQA.push({method,present:method==='getItem'?value!==null:undefined});return value}}})()` });
   await b.send('Network.setCacheDisabled', { cacheDisabled: true });
   await b.send('Network.emulateNetworkConditions', { offline: true, latency: 0, downloadThroughput: 0, uploadThroughput: 0 });
   await b.send('Page.navigate', { url: origin }); await b.until(`!!document.querySelector('.stylist-app')`);
@@ -50,6 +51,7 @@ try {
   await b.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] });
   await b.send('Page.navigate', { url: origin }); await b.until(`!!document.querySelector('.stylist-app')&&!!navigator.serviceWorker.controller`);
   await add('#435a7c'); await closet(1); const saved = await records(); await caches();
+  await b.until(`!!localStorage.getItem('wardrobe-active-chat-v1')`);
   await b.click('Use dark mode');
   assert.equal(await b.evaluate('document.documentElement.dataset.theme'), 'dark');
   assert.equal(await b.evaluate(`JSON.parse(localStorage.getItem('wardrobe-ui-settings-v1')).theme`), 'dark');
@@ -58,7 +60,10 @@ try {
   await reopenOffline(); await closet(1); assert.deepEqual(await records(),saved);
   assert.equal(await b.evaluate('document.documentElement.dataset.theme'), 'dark');
   assert.equal(await b.evaluate(`getComputedStyle(document.querySelector('.stylist-app')).backgroundColor`), 'rgb(24, 22, 30)');
-  checks.push('Full Chrome process restart, server stopped, networking and HTTP cache disabled restore the app, saved dark theme and exact photo/garment');
+  assert(await b.evaluate(`!!localStorage.getItem('wardrobe-active-chat-v1')`),JSON.stringify(await b.evaluate('window.chatStorageQA')));
+  await b.evaluate(`document.querySelector('.stylist-navigation button').click()`); await b.until(`!!document.querySelector('.chat-messages .chat-message')`);
+  await closet(1);
+  checks.push('Full Chrome process restart, server stopped, networking and HTTP cache disabled restore the app, saved chat, dark theme and exact photo/garment');
   await b.evaluate(`document.querySelector('.closet-tile').click()`); await b.click('In the laundry'); await b.click('Confirm'); await b.until(`!document.querySelector('.chat-working')`);
   let updated = await records(); assert.equal(updated.garments[0].availability,'LAUNDRY');
   await b.reload(); await b.until(`!!document.querySelector('.stylist-app')`); assert.deepEqual(await records(),updated);
@@ -69,7 +74,7 @@ try {
   await b.send('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
   assert(await b.evaluate('document.documentElement.scrollWidth<=innerWidth')); await b.screenshot('.local/offline-browser/offline.png');
   await b.click('Settings'); await b.click('Delete all my data'); await b.click('Delete everything'); await b.until(`!document.querySelector('.stylist-settings').open&&!document.querySelector('.chat-working')`);
-  assert.deepEqual(await records(),{garments:[],photos:[]}); await caches();
+  assert.deepEqual(await records(),{garments:[],photos:[]}); assert.equal(await b.evaluate(`localStorage.getItem('wardrobe-active-chat-v1')`),null); await caches();
   assert.equal(b.external.size,0);assert.deepEqual(b.exceptions,[]);
   checks.push('390px layout fits; confirmed offline delete-all clears all personal records/photos and chat while retaining only app assets');
   const evidence={checkedAt:new Date().toISOString(),scope:'Actual production chat/wardrobe; synthetic manual data; no AI inference',checks,cachedPaths,serviceWorkerResponsePaths:[...b.workerResponses],externalPageHosts:[...b.external],uncaughtExceptions:b.exceptions};

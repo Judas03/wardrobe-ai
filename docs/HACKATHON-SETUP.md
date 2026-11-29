@@ -20,7 +20,7 @@ Use ONLY_ON_DEVICE for local-only requests. Cloud-permitted inference requires d
 
 Run a real photo-tagging request with explicit image consent, and a separate real local outfit request using confirmed available garment metadata. Test persistent records, cached app restart and a new local request while disconnected before claiming offline support. Keep unit, browser, model and offline results distinct.
 
-No Firestore, Cloud Storage, account system or cross-device synchronization is required for the selected local-first MVP. Billing, image generation, native clients and deployment are not configured by this starter.
+No Firestore, Cloud Storage, account system or cross-device synchronization is required for the selected local-first MVP. Optional image-generation code is implemented but disabled by default; billing, live image-model access, native clients and deployment are not configured or verified. See [personal preview setup and exact live-test steps](OUTFIT-VISUALIZATION.md). Keep VITE_FIREBASE_TRY_ON_ENABLED=false or unset until the owner explicitly authorizes paid use. No billing/resource change or paid test is performed automatically.
 
 ## Official references
 

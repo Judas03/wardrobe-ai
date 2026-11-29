@@ -54,7 +54,7 @@ try {
   assert(await b.evaluate(`document.querySelector('[aria-label="New chat"]').disabled && !document.querySelector('.chat-working button') && document.querySelector('.wear-confirmation button').disabled`));
   assert.deepEqual(await history(), []); await b.evaluate('chatQA.releaseWear()'); await idle(); await b.evaluate('chatQA.holdWear(false)');
   assert.equal((await history()).length, 1); assert((await garments()).every(piece => piece.availability === 'WEARING'));
-  assert(!await b.evaluate(`!!document.querySelector('.chat-outfit-card')`));
+  assert(await b.evaluate(`!!document.querySelector('.chat-outfit-card[data-stale=true]')&&[...document.querySelectorAll('.chat-outfit-card button')].every(b=>b.disabled)`));
   await b.screenshot('.local/wear-browser/wearing-desktop.png');
   checks.push('Stale and failed confirmations cannot partially write; an in-progress commit cannot be duplicated/cancelled; success marks every chosen piece WEARING and invalidates suggestions');
 
@@ -91,7 +91,7 @@ try {
   await b.evaluate('chatQA.failWear(false)'); await b.click('Save feedback'); await idle();
   assert.equal((await history())[0].rating.score, 4);
   await b.send('Network.emulateNetworkConditions', { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
-  await reload(); await b.click('Wardrobe'); await b.evaluate(`document.querySelector('.wear-history').open=true`);
+  await reload(); await b.click('Wardrobe'); await b.until(`!!document.querySelector('.wear-history')`); await b.evaluate(`document.querySelector('.wear-history').open=true`);
   await b.until(`document.querySelector('.wear-history').innerText.includes('Your rating: 4 out of 5')`);
   await b.screenshot('.local/wear-browser/history-desktop.png');
   checks.push('Finish and optional feedback work offline; only explicit per-piece choices commit, rating selection alone does not write, and finished history/rating restore after reload');

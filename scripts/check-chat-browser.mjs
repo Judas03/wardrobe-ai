@@ -51,7 +51,7 @@ try {
   assert.equal((await b.evaluate('(await chatQA.repository.listGarments()).value')).find(g => g.id === shirt.id).availability, 'AVAILABLE');
   await b.click('Confirm'); await idle();
   assert.equal((await b.evaluate('(await chatQA.repository.listGarments()).value')).find(g => g.id === shirt.id).availability, 'LAUNDRY');
-  assert(!await b.evaluate(`!!document.querySelector('.chat-outfit-card')`));
+  assert(await b.evaluate(`!!document.querySelector('.chat-outfit-card[data-stale=true]')&&[...document.querySelectorAll('.chat-outfit-card button')].every(b=>b.disabled)`));
   checks.push('A natural-language availability action proposes one change; only confirmation commits it and invalidates old outfits');
 
   await message('Rename my blue shirt to Favourite shirt', 4);
@@ -105,7 +105,7 @@ try {
   await b.until(`document.querySelectorAll('.closet-tile').length===3`);
   await b.until(`document.querySelectorAll('.closet-image img').length===3 && [...document.querySelectorAll('.closet-image img')].every(i=>i.naturalWidth>0)`);
   await b.screenshot('.local/chat-browser/wardrobe-desktop.png');
-  await b.reload(); await b.until(`!!window.chatQA && !!document.querySelector('.stylist-welcome')`);
+  await b.reload(); await b.until(`!!window.chatQA && !!document.querySelector('.chat-messages .chat-message')`);
   await b.click('Wardrobe'); await b.until(`document.querySelectorAll('.closet-tile').length===3`);
   assert((await b.evaluate('(await chatQA.repository.listGarments()).value')).some(g => g.label === 'Sage overshirt'));
   checks.push('Visual wardrobe restores stored records and decoded photos after same-origin reload');
@@ -115,6 +115,7 @@ try {
   await b.evaluate(`chatQA.repository.setAvailability({id:${JSON.stringify(freshShirt.id)},expectedRevision:${freshShirt.revision},availability:'AVAILABLE'})`);
   assert.equal(await b.evaluate(`document.querySelector('.town-button').textContent`), 'Bangkok');
   assert.equal(await b.evaluate('chatQA.weatherRequests.length'),0);
+  await b.click('New chat');
   await b.evaluate(`chatQA.route('OUTFIT')`);
   await message('what do i wear for casual hangout with my friend later this evening around 5pm',1);
   await resolve('plans',0,{action:'OUTFIT',occasion:'Casual hangout with a friend',town:null,day:'TODAY',time:'17:00',preferences:null,skipWeather:false});

@@ -26,7 +26,12 @@ export async function browserSession({ origin, blockExternal = true, allowedExte
     ws.send(JSON.stringify({ id, method, params }));
   });
   async function close({ keepProfile = false } = {}) {
-    if (ws?.readyState === WebSocket.OPEN) { await send('Browser.close').catch(() => {}); ws.close(); }
+    if (ws?.readyState === WebSocket.OPEN) {
+      const exited = once(chrome, 'exit');
+      await send('Browser.close').catch(() => {});
+      // Let Chrome flush its local storage/profile before considering a signal.
+      await Promise.race([exited, delay(3000)]); ws.close();
+    }
     if (chrome.exitCode === null && chrome.signalCode === null) { const exited = once(chrome, 'exit'); chrome.kill('SIGTERM'); await Promise.race([exited, delay(3000)]); }
     if (chrome.exitCode === null && chrome.signalCode === null) { const exited = once(chrome, 'exit'); chrome.kill('SIGKILL'); await exited; }
     if (!keepProfile) await rm(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 150 });
@@ -47,8 +52,9 @@ export async function browserSession({ origin, blockExternal = true, allowedExte
       if (data.id) { const call = calls.get(data.id); calls.delete(data.id); if (call) data.error ? call.reject(new Error(data.error.message)) : call.resolve(data.result); }
       if (data.method === 'Fetch.requestPaused') {
         const url = new URL(data.params.request.url);
-        if (/^https?:$/.test(url.protocol) && url.origin !== origin) { external.add(url.hostname); void send(allowedExternal.includes(url.hostname) ? 'Fetch.continueRequest' : 'Fetch.failRequest', { requestId: data.params.requestId, ...(allowedExternal.includes(url.hostname) ? {} : { errorReason: 'BlockedByClient' }) }); }
-        else void send('Fetch.continueRequest', { requestId: data.params.requestId });
+        const navigationRace = error => { if (!/Invalid InterceptionId/.test(error.message)) exceptions.push('Request interception failed'); };
+        if (/^https?:$/.test(url.protocol) && url.origin !== origin) { external.add(url.hostname); void send(allowedExternal.includes(url.hostname) ? 'Fetch.continueRequest' : 'Fetch.failRequest', { requestId: data.params.requestId, ...(allowedExternal.includes(url.hostname) ? {} : { errorReason: 'BlockedByClient' }) }).catch(navigationRace); }
+        else void send('Fetch.continueRequest', { requestId: data.params.requestId }).catch(navigationRace);
       }
       if (data.method === 'Network.requestWillBeSent') { const url = new URL(data.params.request.url); if (/^https?:$/.test(url.protocol) && url.origin !== origin) external.add(url.hostname); }
       if (data.method === 'Runtime.exceptionThrown') exceptions.push(data.params.exceptionDetails.text);
@@ -82,7 +88,7 @@ export async function browserSession({ origin, blockExternal = true, allowedExte
       await until(`globalThis.__wardrobeQaReload!==${JSON.stringify(marker)}&&document.readyState==='complete'`);
     }
     async function click(label, real = false) {
-      const point = await evaluate(`(()=>{const b=[...document.querySelectorAll('button')].find(b=>(b.textContent.trim()===${JSON.stringify(label)}||b.getAttribute('aria-label')===${JSON.stringify(label)})&&b.checkVisibility());if(!b||b.disabled)return null;b.scrollIntoView({block:'nearest'});const r=b.getBoundingClientRect();${real ? 'return {x:r.x+r.width/2,y:r.y+r.height/2}' : 'b.click();return true'};})()`);
+      const point = await evaluate(`(()=>{const b=[...document.querySelectorAll('button')].find(b=>(b.textContent.trim()===${JSON.stringify(label)}||b.getAttribute('aria-label')===${JSON.stringify(label)})&&b.checkVisibility()&&!b.disabled&&(!document.querySelector('dialog[open]')||b.closest('dialog[open]')));if(!b||b.disabled)return null;b.scrollIntoView({block:'nearest'});const r=b.getBoundingClientRect();${real ? 'return {x:r.x+r.width/2,y:r.y+r.height/2}' : 'b.click();return true'};})()`);
       assert(point, 'Enabled button: ' + label);
       if (real) { await send('Input.dispatchMouseEvent', { type: 'mousePressed', button: 'left', clickCount: 1, ...point }); await send('Input.dispatchMouseEvent', { type: 'mouseReleased', button: 'left', clickCount: 1, ...point }); }
     }

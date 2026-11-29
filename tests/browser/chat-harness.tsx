@@ -6,6 +6,8 @@ import { createOutfitService, type OutfitClient } from '../../src/ai/outfitRecom
 import { createWardrobeRepository } from '../../src/storage/index.js';
 import { createWeatherService } from '../../src/weather/weather.js';
 import type { Category, PhotoTaggingService } from '../../src/domain/index.js';
+import { createStylingService } from '../../src/ai/stylingGuide.js';
+import { createTryOnService, type TryOnClient } from '../../src/ai/tryOn.js';
 import '../../src/styles.css';
 
 const opened = await createWardrobeRepository({ databaseName: 'chat-browser-regression' });
@@ -23,6 +25,18 @@ async function seed(label: string, category: Category, color: string) {
 if (!sessionStorage.getItem('chat-seeded')) { await repository.deleteAllLocalData(); await seed('Blue shirt', 'TOP', '#435a7c'); await seed('Black trousers', 'BOTTOM', '#45454b'); sessionStorage.setItem('chat-seeded', 'true'); }
 type Pending = { request: Parameters<OutfitClient['generate']>[0]; signal?: AbortSignal; resolve: (value: Awaited<ReturnType<OutfitClient['generate']>>) => void };
 const plans: Pending[] = []; const outfits: Pending[] = [];
+const stylingRequests: Pending[] = [];
+const tryOnRequests: { request: Parameters<TryOnClient['generate']>[0]; signal?: AbortSignal; resolve: (value: Awaited<ReturnType<TryOnClient['generate']>>) => void; reject: (error: unknown) => void }[] = [];
+let tryOnEnabled = false; let tryOnInitializations = 0; let attested = 0;
+const tryOn = createTryOnService(() => {
+  ++tryOnInitializations;
+  return { verifyAppCheck: async () => { ++attested; }, generate: (request, options) => new Promise((resolve, reject) => tryOnRequests.push({ request, signal: options.signal, resolve, reject })) };
+}, () => ({ enabled: tryOnEnabled, model: 'gemini-nano-banana-2.1' }));
+// Track lifecycle without retaining images, prompts or network diagnostics.
+const liveObjectUrls = new Set<string>();
+const createUrl = URL.createObjectURL.bind(URL); const revokeUrl = URL.revokeObjectURL.bind(URL);
+URL.createObjectURL = blob => { const url = createUrl(blob); liveObjectUrls.add(url); return url; };
+URL.revokeObjectURL = url => { liveObjectUrls.delete(url); revokeUrl(url); };
 const routes = ['OUTFIT','OUTFIT','AVAILABILITY','RENAME','AVAILABILITY','REPLY','REPLY','WEATHER']; let routeIndex = 0; let nextRoute: string | undefined;
 const client = (pending: Pending[]): OutfitClient => ({ prepare: async progress => { progress?.(1); },
   generate: (request, options, _ids, constraint) => constraint && 'enum' in constraint
@@ -50,9 +64,12 @@ const controlled = new Proxy(repository, { get(target, key) {
   const value = Reflect.get(target, key); return typeof value === 'function' ? value.bind(target) : value;
 } });
 Object.assign(window, { chatQA: { repository, plans, outfits, photoRequests, weatherRequests,
+  stylingRequests, tryOnRequests, liveObjectUrls,
+  enableTryOn(value: boolean) { tryOnEnabled = value; }, tryOnCounts() { return { initialized: tryOnInitializations, attested }; },
   route(value: string) { nextRoute=value; },
   failWear(value: boolean) { failWear = value; }, holdWear(value: boolean) { holdWear = value; }, releaseWear() { releaseWear?.(); },
   failWeather(value: boolean) { failWeather = value; }, failSave(value: boolean) { failSave = value; } } });
 createRoot(document.getElementById('root')!).render(<StrictMode><AssistantWorkspace repository={controlled}
   agent={createChatAgent(() => client(plans))} outfits={createOutfitService(() => client(outfits))}
+  styling={createStylingService(() => client(stylingRequests))} tryOn={tryOn}
   photos={{ analyzePhoto: input => new Promise(resolve => photoRequests.push({ input, resolve })) }} weather={weather} /></StrictMode>);

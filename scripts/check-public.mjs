@@ -19,11 +19,13 @@ const patterns = [
   ['embedded image data', /data:image\/[a-z+]+;base64,[A-Za-z0-9+/]{80,}/i],
 ];
 const localValues = [];
+// Model identifiers are public product names, not account-specific credentials.
+const publicSettings = new Set(['VITE_FIREBASE_TEXT_MODEL', 'VITE_FIREBASE_TRY_ON_MODEL']);
 for (const name of readdirSync('.').filter(name => name.startsWith('.env') && name !== '.env.example')) {
   let body; try { body = readFileSync(name, 'utf8'); } catch { continue; }
   for (const line of body.split('\n')) {
     const match = line.trim().match(/^([A-Za-z_][A-Za-z0-9_]*)=(.*)$/);
-    if (!match || match[1] === 'VITE_FIREBASE_TEXT_MODEL') continue;
+    if (!match || publicSettings.has(match[1])) continue;
     const value = match[2].trim().replace(/^["']|["']$/g, '');
     if (value.length >= 8) localValues.push(value);
   }
