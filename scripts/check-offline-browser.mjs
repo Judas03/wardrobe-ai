@@ -6,7 +6,9 @@ import { once } from 'node:events';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { resolveChromeExecutable } from './chrome-path.mjs';
 
+const headed = process.env.WARDROBE_HEADED === '1';
 const port = Number(process.env.WARDROBE_OFFLINE_PORT ?? 5188);
 assert(Number.isInteger(port) && port >= 1024 && port <= 65535 && port !== 5173, 'Use a separate preview port');
 const origin = `http://127.0.0.1:${port}`;
@@ -57,10 +59,12 @@ async function until(expression) {
 
 async function connectBrowser(offline) {
   await rm(join(profile, 'DevToolsActivePort'), { force: true });
-  chrome = spawn(process.env.WARDROBE_CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', [
-    '--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`,
+  const args = [
+    ...(headed ? [] : ['--headless=new']),
+    '--remote-debugging-port=0', `--user-data-dir=${profile}`,
     '--no-first-run', '--no-default-browser-check', '--disable-background-networking', 'about:blank',
-  ], { stdio: 'ignore' });
+  ];
+  chrome = spawn(resolveChromeExecutable(), args, { stdio: 'ignore' });
   let launchError;
   chrome.on('error', error => { launchError = error; });
   let debuggingPort;
@@ -246,7 +250,12 @@ try {
     scope: 'Actual production app; synthetic owner-approved manual garments; real service worker, IndexedDB and image decoder. No AI inference or user data.',
     origin, checks, cachedPaths, serviceWorkerResponsePaths: [...serviceWorkerResponses].sort(),
     externalRequestHosts: [...external], uncaughtExceptions: exceptions,
-    limitations: ['Headless desktop Chrome only', 'Not physical device or installed PWA acceptance', 'No on-device or cloud AI inference', 'No deployment'],
+    limitations: [
+      headed ? 'Regular headed desktop Chrome (automated CDP profile)' : 'Headless desktop Chrome only',
+      'Not physical device or installed PWA acceptance',
+      'No on-device or cloud AI inference',
+      'No deployment',
+    ],
   };
   await writeFile('.local/offline-browser/evidence.json', JSON.stringify(evidence, null, 2) + '\n');
   console.log(JSON.stringify(evidence, null, 2));

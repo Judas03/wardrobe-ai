@@ -4,11 +4,12 @@ import { spawn } from 'node:child_process';
 import { mkdtemp, readFile, rm, mkdir, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { resolveChromeExecutable } from './chrome-path.mjs';
 
 const origin = process.env.WARDROBE_TEST_ORIGIN ?? 'http://127.0.0.1:5173';
 assert(['127.0.0.1', 'localhost'].includes(new URL(origin).hostname), 'Use a local preview');
 const profile = await mkdtemp(join(tmpdir(), 'wardrobe-regression-'));
-const chrome = spawn(process.env.WARDROBE_CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', [
+const chrome = spawn(resolveChromeExecutable(), [
   '--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`,
   '--no-first-run', '--no-default-browser-check', 'about:blank',
 ], { stdio: 'ignore' });
@@ -98,9 +99,42 @@ try {
   await choosePhoto();
   assert.equal(await evaluate('wardrobeQA.pending.length'), 0);
   assert.equal(await evaluate(`document.querySelectorAll('.garment-form select')[1].value`), '');
+  // Approval clearing after edits in create mode.
+  await set('.garment-form input[type=text]', 'Approval draft');
+  await set('.garment-form .field:last-child select', 'AVAILABLE');
+  for (const [label, action] of [
+    ['label', () => set('.garment-form input[type=text]', 'Approval draft edited')],
+    ['category', () => set('.garment-form select', 'LAYER')],
+    ['colors', () => set('.garment-form input[placeholder="e.g., navy, white"]', 'blue')],
+    ['pattern', () => set('.garment-form input[placeholder="e.g., solid, striped (leave blank if unknown)"]', 'solid')],
+    ['styles', () => set('.garment-form input[placeholder="e.g., casual, smart-casual"]', 'casual')],
+    ['occasionHints', () => set('.garment-form input[placeholder="e.g., office, weekend"]', 'office')],
+    ['availability', () => set('.garment-form .field:last-child select', 'LAUNDRY')],
+  ]) {
+    await approval();
+    assert(await evaluate(`document.querySelector('.approval-checkbox input').checked`), `Approval checked before ${label} edit`);
+    assert(!await evaluate(`[...document.querySelectorAll('button')].find(b=>b.textContent==='Save reviewed garment').disabled`), `Save enabled before ${label} edit`);
+    await action();
+    assert(!await evaluate(`document.querySelector('.approval-checkbox input').checked`), `Approval cleared after ${label} edit`);
+    assert(await evaluate(`[...document.querySelectorAll('button')].find(b=>b.textContent==='Save reviewed garment').disabled`), `Save disabled after ${label} edit`);
+  }
+  checks.push('Create-mode owner approval clears and disables Save on every field edit');
+
+  // Check approval clearing + save prevention while analysis is in flight.
+  await approval();
+  assert(await evaluate(`document.querySelector('.approval-checkbox input').checked`));
   await consentAndSend();
   await until('wardrobeQA.pending.length===1');
   assert(await evaluate(`!document.querySelector('.photo-consent input').checked`));
+  assert(await evaluate(`!document.querySelector('.approval-checkbox input').checked`), 'Approval cleared when analysis starts');
+  assert(await evaluate(`[...document.querySelectorAll('button')].find(b=>b.textContent==='Save reviewed garment').disabled`), 'Save button disabled during analysis');
+  assert(await evaluate(`[...document.querySelectorAll('.garment-form input, .garment-form select')].every(el=>el.disabled)`), 'Form controls disabled during analysis');
+  await evaluate(`document.querySelector('.garment-form').dispatchEvent(new Event('submit',{bubbles:true,cancelable:true}))`);
+  await delay(50);
+  assert.equal(await evaluate(`(await wardrobeQA.repository.listGarments()).value.length`), 0);
+  assert.equal(await evaluate('wardrobeQA.changes()'), 0);
+  checks.push('Saving and editing are prevented while AI analysis is in flight');
+
   await choosePhoto('#96713b');
   assert(await evaluate('wardrobeQA.pending[0].input.signal.aborted'));
   await consentAndSend();
@@ -115,7 +149,8 @@ try {
   await delay(100);
   assert(!Object.values(await draft()).includes('STALE_CANCELLED'));
   assert(await evaluate(`!document.querySelector('.photo-consent input').checked`));
-  checks.push('Replacement/cancellation reject late callbacks, preserve newer request state and reset consent');
+  assert(await evaluate(`!document.querySelector('.approval-checkbox input').checked`), 'Approval remains cleared after cancelled analysis');
+  checks.push('Replacement/cancellation reject late callbacks, preserve newer request state and keep consent/approval cleared');
   await consentAndSend();
   await until('wardrobeQA.pending.length===3');
   await resolve(2, { ok: true, value: { kind: 'CLEARER_PHOTO', message: 'MOCK: use a clearer single garment', inferenceSource: 'in_cloud' } });
@@ -123,12 +158,18 @@ try {
   assert.equal(await evaluate(`(await wardrobeQA.repository.listGarments()).value.length`), 0);
   await consentAndSend();
   await until('wardrobeQA.pending.length===4');
-  await evaluate('wardrobeQA.pending[3].reject()');
+  await resolve(3, { ok: false, error: { code: 'INFERENCE_FAILED' } });
   await until(`document.body.textContent.includes('may already have reached Google')`);
-  checks.push('Clearer-photo and rejected requests remain unsaved; errors acknowledge possible transmission');
+  assert(await evaluate(`!document.querySelector('.approval-checkbox input').checked`), 'Approval remains cleared after failed analysis');
   await consentAndSend();
   await until('wardrobeQA.pending.length===5');
-  await resolve(4, review('navy'));
+  await evaluate('wardrobeQA.pending[4].reject()');
+  await until(`document.body.textContent.includes('may already have reached Google')`);
+  assert(await evaluate(`!document.querySelector('.approval-checkbox input').checked`), 'Approval remains cleared after rejected analysis');
+  checks.push('Clearer-photo, failed, and rejected requests remain unsaved, acknowledge possible transmission, and keep approval cleared');
+  await consentAndSend();
+  await until('wardrobeQA.pending.length===6');
+  await resolve(5, review('navy'));
   await until(`document.querySelectorAll('.garment-form input[type=text]')[1].value==='navy'`);
   assert(!await evaluate(`document.querySelector('.approval-checkbox input').checked`));
   await set('.garment-form input[type=text]', 'Synthetic reviewed shirt');
@@ -178,6 +219,29 @@ try {
   assert.equal(await evaluate(`document.querySelectorAll('.garment-card').length`), 2);
   assert(await evaluate(`document.querySelector('.badge-available')?.textContent.trim()==='Available'`));
   checks.push('Older overlapping repository reread cannot overwrite a newer committed wardrobe snapshot');
+  // Edit-mode approval clearing after edits.
+  await click('Edit tags');
+  await approval();
+  assert(await evaluate(`document.querySelector('.approval-checkbox input').checked`));
+  assert(!await evaluate(`[...document.querySelectorAll('button')].find(b=>b.textContent==='Save changes').disabled`));
+  await set('.garment-form input[type=text]', 'Temp edited label');
+  assert(!await evaluate(`document.querySelector('.approval-checkbox input').checked`), 'Edit-mode approval cleared on label edit');
+  assert(await evaluate(`[...document.querySelectorAll('button')].find(b=>b.textContent==='Save changes').disabled`));
+  await click('Cancel');
+  checks.push('Edit-mode owner approval clears when tags/label are modified');
+  // Overlapping photo thumbnail reads across remount + status mutation.
+  await evaluate('wardrobeQA.unmount()');
+  await until(`!document.querySelector('input[type=file]')`);
+  await evaluate('wardrobeQA.deferPhotoReads(true)');
+  await evaluate('wardrobeQA.mount()');
+  await until(`document.querySelectorAll('.garment-card').length===2 && wardrobeQA.deferredPhotoReads.length===1`);
+  await evaluate('wardrobeQA.deferPhotoReads(false)');
+  await set('.garment-actions select', 'LAUNDRY');
+  await until(`document.querySelectorAll('.garment-thumb').length===2 && [...document.querySelectorAll('.garment-thumb')].every(img=>img.naturalWidth===1600)`);
+  await evaluate(`wardrobeQA.deferredPhotoReads[0]({ ok: false, error: { code: 'NOT_FOUND' } })`);
+  await delay(100);
+  assert(await evaluate(`[...document.querySelectorAll('.garment-thumb')].every(img=>img.naturalWidth===1600)`), 'Stale photo read must not overwrite newer thumbnails');
+  checks.push('Overlapping photo repository reread cannot corrupt newer committed thumbnails');
   await choosePhoto();
   await consentAndSend();
   await until('wardrobeQA.pending.length===1');

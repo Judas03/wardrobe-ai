@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import type {
   PhotoPreparationErrorCode,
@@ -6,6 +6,7 @@ import type {
   RepositoryErrorCode,
   WardrobeRepositoryV1,
 } from '../../src/domain/index.js';
+import { GarmentForm, type GarmentDraft } from '../../src/features/wardrobe/GarmentForm.js';
 import { WardrobeScreen } from '../../src/features/wardrobe/WardrobeScreen.js';
 import {
   getPhotoPrepErrorMessage,
@@ -112,6 +113,100 @@ describe('errorMessages', () => {
     for (const code of taggingCodes) {
       expect(getPhotoTaggingErrorMessage(code).length).toBeGreaterThan(10);
     }
+    expect(getPhotoTaggingErrorMessage('INFERENCE_FAILED').toLowerCase()).not.toContain(
+      'remains local',
+    );
+    expect(getPhotoTaggingErrorMessage('INFERENCE_FAILED')).toMatch(/Google|sent/i);
+  });
+});
+
+describe('GarmentForm approval clearing and analysis-disabled safeguards', () => {
+  function baseDraft(overrides?: Partial<GarmentDraft>): GarmentDraft {
+    return {
+      label: 'Navy shirt',
+      category: 'TOP',
+      colorsText: 'navy',
+      pattern: 'solid',
+      stylesText: 'casual',
+      occasionHintsText: 'weekend',
+      availability: 'AVAILABLE',
+      ownerApproved: true,
+      tagOrigin: 'AI_ASSISTED_REVIEW',
+      ...overrides,
+    };
+  }
+
+  it('requires explicit availability choice and disables submit when ownerApproved is false or disabled=true', () => {
+    const missingAvailability = renderToStaticMarkup(
+      <GarmentForm
+        mode="create"
+        draft={baseDraft({ availability: '', ownerApproved: true })}
+        disabled={false}
+        submitting={false}
+        validationError={null}
+        onChange={() => {}}
+        onSubmit={() => {}}
+        onCancel={() => {}}
+      />,
+    );
+    expect(missingAvailability).toMatch(/<button[^>]*type="submit"[^>]*disabled=""/);
+
+    const duringAnalysis = renderToStaticMarkup(
+      <GarmentForm
+        mode="create"
+        draft={baseDraft({ availability: 'AVAILABLE', ownerApproved: true })}
+        disabled={true}
+        submitting={false}
+        validationError={null}
+        onChange={() => {}}
+        onSubmit={() => {}}
+        onCancel={() => {}}
+      />,
+    );
+    expect(duringAnalysis).toMatch(/<button[^>]*type="submit"[^>]*disabled=""/);
+    expect(duringAnalysis).toMatch(/<input[^>]*type="checkbox"[^>]*disabled=""/);
+    expect(duringAnalysis).toMatch(/<input[^>]*type="text"[^>]*disabled=""/);
+  });
+
+  it('clears ownerApproved whenever any non-approval field changes via React element handler', () => {
+    const changes: GarmentDraft[] = [];
+    const element = GarmentForm({
+      mode: 'create',
+      draft: baseDraft({ ownerApproved: true }),
+      disabled: false,
+      submitting: false,
+      validationError: null,
+      onChange: next => changes.push(next),
+      onSubmit: vi.fn(),
+      onCancel: vi.fn(),
+    });
+
+    // Walk rendered React element tree to collect all onChange callbacks.
+    const handlers: ((event: { target: { value?: string; checked?: boolean } }) => void)[] = [];
+    function collect(node: unknown): void {
+      if (!node || typeof node !== 'object') return;
+      if (Array.isArray(node)) {
+        node.forEach(collect);
+        return;
+      }
+      const el = node as { props?: { onChange?: (e: unknown) => void; children?: unknown } };
+      if (el.props?.onChange) {
+        handlers.push(el.props.onChange as (event: { target: { value?: string; checked?: boolean } }) => void);
+      }
+      if (el.props?.children) {
+        collect(el.props.children);
+      }
+    }
+    collect(element);
+
+    // 7 field controls (label, category, colors, pattern, styles, occasionHints, availability) + 1 approval checkbox = 8.
+    expect(handlers).toHaveLength(8);
+    for (let i = 0; i < 7; i += 1) {
+      handlers[i]({ target: { value: i === 1 ? 'LAYER' : i === 6 ? 'LAUNDRY' : 'edited' } });
+      expect(changes.at(-1)?.ownerApproved).toBe(false);
+    }
+    handlers[7]({ target: { checked: true } });
+    expect(changes.at(-1)?.ownerApproved).toBe(true);
   });
 });
 

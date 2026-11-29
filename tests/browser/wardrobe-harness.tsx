@@ -17,6 +17,8 @@ let listFailure = false;
 let changes = 0;
 const deferredReads: ((value: Awaited<ReturnType<WardrobeRepositoryV1['listGarments']>>) => void)[] = [];
 let deferReads = false;
+const deferredPhotoReads: ((value: Awaited<ReturnType<WardrobeRepositoryV1['getPhoto']>>) => void)[] = [];
+let deferPhotoReads = false;
 const controlled = new Proxy(repository, {
   get(target, key) {
     if (key === 'addReviewedGarment') return (...args: Parameters<typeof repository.addReviewedGarment>) =>
@@ -24,6 +26,9 @@ const controlled = new Proxy(repository, {
     if (key === 'listGarments') return () => listFailure
       ? Promise.resolve({ ok: false, error: { code: 'STORAGE_UNAVAILABLE' } })
       : deferReads ? new Promise(resolve => deferredReads.push(resolve)) : target.listGarments();
+    if (key === 'getPhoto') return (photoId: string) => deferPhotoReads
+      ? new Promise(resolve => deferredPhotoReads.push(resolve))
+      : target.getPhoto(photoId);
     const value = Reflect.get(target, key);
     return typeof value === 'function' ? value.bind(target) : value;
   },
@@ -38,6 +43,7 @@ Object.assign(window, { wardrobeQA: { pending, repository,
   failSave(value: boolean) { saveFailure = value; },
   failList(value: boolean) { listFailure = value; },
   deferReads(value: boolean) { deferReads = value; }, deferredReads,
+  deferPhotoReads(value: boolean) { deferPhotoReads = value; }, deferredPhotoReads,
   changes: () => changes,
   mount, unmount: () => root.render(null),
 } });

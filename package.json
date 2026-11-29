@@ -17,6 +17,7 @@
     "check:wardrobe": "node scripts/check-wardrobe.mjs",
     "check:wardrobe:browser": "node scripts/check-wardrobe-browser.mjs",
     "check:offline:browser": "node scripts/check-offline-browser.mjs",
+    "check:update:browser": "node scripts/check-update-waiting-browser.mjs",
     "check:tooling": "node scripts/check-tooling.mjs",
     "firebase": "node scripts/firebase-cli.mjs"
   },
