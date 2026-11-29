@@ -1,6 +1,6 @@
 # Wardrobe AI shared contract v1.0.0
 
-Contract version 1.0.0 defines shared data structures, repository behavior and component interfaces. Persisted records use schemaVersion: 1 independently of the source contract version. The cloud photo-tagging adapter and IndexedDB repository implement the existing interfaces under src/ai/ and src/storage/. Outfit inference remains unimplemented. These implementation notes do not change the shared contract.
+Contract version 1.0.0 defines shared data structures, repository behavior and component interfaces. Persisted records use schemaVersion: 1 independently of the source contract version. The cloud photo-tagging adapter and IndexedDB repository implement the existing interfaces under src/ai/ and src/storage/. The first on-device outfit suggestion service uses the existing request/output/proposal schemas and validators; see [outfit recommendations](OUTFIT-RECOMMENDATIONS.md). These implementation notes do not change the shared contract.
 
 ## Authoritative exports
 
@@ -15,6 +15,8 @@ Import shared types, limits, Zod schemas and pure validators from src/domain/ind
 createWardrobeRepository() opens Dexie and resolves a typed Result with repository and close(), or an error. Default database: wardrobe-ai-v1; tests use isolated database names. Storage has no Firebase calls. WardrobeScreen receives an injected PhotoTaggingService. onWardrobeChanged() fires after a committed mutation, never after a failed save. Before inference or confirmation, reread the repository; cached component state is not authoritative across tabs.
 
 ## Data and input rules
+
+The chat/weather follow-up adds optional `PhotoTaggingResult.suggestedLabel` (reviewed name, at most 80 characters) and optional `OutfitRequest.weather` (validated, attributed town forecast with date/timezone/retrieval time). Existing repository methods and IndexedDB schema remain unchanged. The shared request schema validates the new forecast envelope; `temperatureC` remains user-entered. See [chat details](CHAT-EXPERIENCE.md).
 
 - Code generates UUIDs with `crypto.randomUUID()` and UTC timestamps with `new Date().toISOString()`. Revisions start at 1. Callers provide expected revisions for edits; the model never supplies revisions, IDs for new records, or timestamps.
 - All repository methods resolve `Result`; catch expected IndexedDB/quota/transaction failures and return `QUOTA_EXCEEDED`, `STORAGE_UNAVAILABLE` or `TRANSACTION_FAILED`. Never return raw exceptions, Blob data, model responses or private text in diagnostics. Returning success before a transaction commits violates the contract. Failed input validation is `INVALID_INPUT`.
@@ -31,6 +33,8 @@ createWardrobeRepository() opens Dexie and resolves a typed Result with reposito
 Before inference, read confirmed AVAILABLE records and bound the selected payload to at most 24 garments, 8 recent wear entries and 8 ratings. Exclude Blobs, photo IDs and raw comments from outfit inference by default. User-edited preference text is at most 600 characters. Explain when only a subset is considered; a subset cannot prove the entire wardrobe lacks an item. These are payload bounds, not a guarantee of any model's token capacity.
 
 Parse `OutfitModelOutput`: 1–3 outfits, each with 1–8 existing garment IDs and a short reason, or one useful clarification. Bind each returned ID to its revision in the original request snapshot. Never attach fresh revisions to an old model result. Reject missing/duplicate IDs, then validate proposals against current storage. Do not repair invalid output by inventing clothes or switching to simulated results. A valid basic outfit requires TOP + BOTTOM or ONE_PIECE; shoes, layers and accessories are optional. All garment IDs must belong to the original supplied subset.
+
+The production model wire protocol selects short request-local references in category-specific slots. Its decoder resolves those references to original snapshot IDs before validating the shared `OutfitModelOutput`/proposal. It requires top+bottom or onePiece and permits one optional shoes/layer/accessory selection each. This prevents an incomplete or repeated base selection by grammar rather than repairing one afterward. `OutfitRequest.time` optionally carries user-requested local HH:mm; hourly provider weather adds `weather.localTime` and `weather.temperatureC`. Stored garment/transaction contracts are unchanged.
 
 Use `readInferenceSource(response.inferenceSource)` and SDK constants. Missing/unrecognized source is unverified, not local. Synthetic fixtures in source tests are not evidence of AI. `LOCAL_ONLY` must use ONLY_ON_DEVICE with no cloud fallback; cloud-permitted actions require payload consent before any PREFER_ON_DEVICE/ONLY_IN_CLOUD call. Preparation requires a user gesture. Firebase/App Check/model configuration is separate from storage.
 

@@ -414,3 +414,20 @@ body {
   font-size: 0.75rem;
 }
 .preview-panel { min-width: 0; }
+
+.outfit-panel { margin-top: 1.5rem; }
+.outfit-heading { display: flex; justify-content: space-between; gap: 1rem; align-items: flex-start; }
+.outfit-heading .pill { flex-shrink: 0; }
+.outfit-form, .outfit-results { display: grid; gap: 1rem; min-width: 0; }
+.outfit-options { display: grid; grid-template-columns: minmax(140px, 1fr) 2fr; gap: 1rem; }
+.outfit-panel textarea { font: inherit; width: 100%; min-height: 5rem; padding: 0.55rem 0.65rem; border: 1px solid #cbd5e1; border-radius: 0.45rem; resize: vertical; }
+.outfit-source { margin: 0; color: #166534; }
+.outfit-source span { color: #475569; }
+.outfit-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr)); gap: 1rem; }
+.outfit-suggestion { border-top: 3px solid #1b263b; padding: 0.75rem 0; min-width: 0; overflow-wrap: anywhere; }
+.outfit-suggestion h3, .outfit-suggestion p { margin: 0; }
+.outfit-suggestion ul { padding-left: 1.25rem; }
+@media (max-width: 600px) {
+  .outfit-options { grid-template-columns: 1fr; }
+  .outfit-heading { flex-direction: column; gap: 0.5rem; }
+}

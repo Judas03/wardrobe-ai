@@ -1,67 +1,53 @@
 # Wardrobe AI
 
-A web-first wardrobe assistant for the Firebase #BuildHybridAI 2026 hackathon.
+A local-first wardrobe assistant for the Firebase #BuildHybridAI 2026 hackathon.
 
-Choose practical outfits for an occasion using reviewed clothes you own and mark as available. Planned AI features use Firebase AI Logic for consented photo tagging and on-device outfit reasoning. Wardrobe photos, history and ratings are intended to remain in browser storage by default.
+Chat about what to wear, add a clothing photo, or ask to move a piece into the laundry. The assistant suggests clothing names and shows a small confirmation before saving or changing your wardrobe. The interface uses soft colors, a visual wardrobe and a single chat composer; technical details live in Settings.
 
-## Current status
+Photo analysis uses Firebase AI Logic's cloud model only after **Analyze photo**. Chat planning and outfit reasoning use **on-device-only** Firebase AI Logic, with actual SDK source checks and strict output validation. Town weather uses Open-Meteo after the user supplies a place; no device-location permission is requested. Wardrobe photos and records stay in IndexedDB by default.
 
-The reviewed wardrobe feature and IndexedDB repository are connected to the real Firebase AI Logic photo-tagging service. Select a garment, inspect its exact prepared image and request disclosure, explicitly consent to cloud analysis, edit the suggested tags, choose initial availability, approve and save. Records and their photos stay in browser storage; saving and reloading make no cloud request.
+This is a local prototype; nothing is deployed.
 
-The integration includes fixes for late AI results after replacement/cancellation, stale repository rereads, fresh consent on every send, explicit initial availability and approval reset after edits. The production build now caches app assets for disconnected restart and local wardrobe editing. Shared domain contracts and dependency pins are unchanged. Nothing is deployed; on-device outfit recommendations remain a later milestone.
+## Run locally
 
-The automated browser regression verifies analyze → review/edit → save → same-origin reload using controlled AI responses with real image preparation and IndexedDB. **The live integrated flow is user-confirmed:** the user demonstrated a saved AI-reviewed garment with a visible photo and availability, then explicitly confirmed it remained after refreshing the same page. The agent did not independently replay that live request or capture its SDK source. The separate isolated test browser still received App Check rejection; that does not block the user’s successful browser.
-
-## Setup
-
-Requires Node.js >=24.12.
+Requires Node >=24.12. On a fresh checkout:
 
 ```sh
-.local/npm.sh run typecheck
-.local/npm.sh test
-.local/npm.sh run check:sdk
-.local/npm.sh run check:wardrobe
-.local/npm.sh run build
-.local/npm.sh run dev -- --port 5173 --strictPort
+npm ci
+# Copy .env.example to .env.local and fill in your own Firebase configuration.
+npm run dev -- --port 5173 --strictPort
 ```
 
-On the configured Mac, `.local/npm.sh` uses the existing project-local Node runtime. Dependencies are pinned in package-lock.json; do not reinstall an existing working setup. On a fresh checkout, install Node >=24.12 and run `npm ci`, then use the equivalent npm commands. Tests need no Firebase credentials.
+Open http://127.0.0.1:5173 in supported desktop Chrome. First chat use may download the browser model. Add a photo with **+**, choose **Analyze photo**, review the suggested name/details and choose **Save to wardrobe**. No name typing is required. To get an outfit, have a ready-to-wear top and bottom or a one-piece, then chat naturally—for example, “Dinner with friends tomorrow.” The assistant can ask which town and check a forecast, or you can ask to skip weather.
 
-Open http://127.0.0.1:5173. Select one garment, inspect the prepared preview and disclosure, explicitly consent, then choose **Send this photo for AI tag hints**. Review/edit the suggestions, choose availability, check owner approval and save. Reload the same URL in the same browser profile to check restoration. File selection alone sends nothing. Each request, retry or replacement requires fresh consent. See [photo-analysis details](docs/PHOTO-ANALYSIS.md).
+The Wardrobe tab shows photos and availability. Settings contains backup, data deletion, storage persistence and connection details. Clothes restore in the same origin/browser profile. Chat and selected town currently clear on reload. Local browser data can be evicted, so keep downloaded backups.
 
-See [the shared technical contract](docs/CONTRACT-V1.md), [Firebase setup requirements](docs/HACKATHON-SETUP.md), and [integration and acceptance evidence](docs/WARDROBE-INTEGRATION.md). Environment configuration belongs in untracked `.env.local`; `.env.example` contains placeholders only.
+Private Firebase configuration belongs in ignored `.env.local`; `.env.example` has placeholders only. Do not share debug tokens. Dependencies are pinned in `package-lock.json`.
 
-## Tasks
-
-| Branch | Task |
-| --- | --- |
-| ai-outfits | AI outfit recommendations |
-| wardrobe-storage | Wardrobe storage and offline support |
-
-The current integrated baseline is on `ai-outfits`. Start follow-up work from that baseline to preserve the real AI wiring, consent/review controls and stale-read guards. The earlier storage branch is an independently developed snapshot.
-
-## Validation
-
-96 tests pass across the current `tests/` tree, including repository conformance, transaction rollback and mocked Firebase adapter checks. `vitest.config.ts` excludes ignored review snapshots from test discovery. TypeScript, integration compatibility and production build pass.
-
-With the localhost server running and desktop Chrome installed, run:
+## Verification
 
 ```sh
-.local/npm.sh run check:wardrobe:browser
+npm run typecheck
+npm test
+npm run check:sdk
+npm run check:wardrobe
+npm run build
+# With the development server running:
+npm run check:chat:browser
+# Separate production previews, owned by the checks:
+npm run check:offline:browser
+npm run check:chat:live
 ```
 
-This opens its own temporary Chrome profile and blocks all external page requests. It checks the actual app entry, exact disclosure, real image decoding and IndexedDB persistence, controlled AI callback races, editable review, availability/approval gates, quota/read failures, overlapping rereads, delete-all and a 390px layout. Mocked AI responses are confined to `tests/browser/wardrobe-harness.tsx`; the application always imports the real service. Private evidence is written under ignored `.local/wardrobe-browser/`. Override `WARDROBE_CHROME` or `WARDROBE_TEST_ORIGIN` for another Chrome binary or localhost port.
+151 tests cover the storage/domain contracts, transactional rollback, photo adapter, bounded outfit inference, chat planner and weather adapter. The controlled chat browser check covers the real UI, image decoder and IndexedDB with controlled model/weather responses, confirmation and stale-result guards, automatic names, restoration and a 390px layout. Private evidence stays under ignored `.local/`.
 
-For production offline acceptance, build first, then run:
+The production offline check closes Chrome completely, stops the server, reopens the same isolated profile with networking and HTTP cache disabled, verifies photos and local editing, adds another piece offline, restarts again and confirms deletion. Only packaged app files enter service-worker caches. Weather and cloud photo analysis need a connection. Fresh local model inference is a separate live check; a saved page or model-ready state alone does not establish it.
 
-```sh
-.local/npm.sh run build
-.local/npm.sh run check:offline:browser
-```
+The live chat check uses the actual production app, real local models, real Open-Meteo town weather and synthetic manual garments. It separately checks chat-routed outfit suggestions, confirmation before mutations and a new outfit request after disconnected app reload. It never uses the user's Chrome profile or photos. `check:outfits:live` aliases this current live check. The earlier controlled `check:wardrobe:browser` and `check:outfits:browser` remain compatibility regressions.
 
-This check owns and stops a separate production preview on port 5188 and uses a disposable Chrome profile. It warms the app, saves a synthetic manual garment, stops the server, closes Chrome completely, reopens with networking disabled and HTTP caching disabled, and verifies restored photos, local edits/addition, another full restart and deletion. Service-worker caches contain app assets only. No live AI request or user photo is used. Private evidence is under `.local/offline-browser/`; override `WARDROBE_CHROME` or `WARDROBE_OFFLINE_PORT` if needed. On a fresh checkout, use the equivalent `npm` commands.
+See [chat experience and evidence boundaries](docs/CHAT-EXPERIENCE.md), [shared contract](docs/CONTRACT-V1.md), [Firebase setup](docs/HACKATHON-SETUP.md), [photo analysis](docs/PHOTO-ANALYSIS.md), [outfit inference](docs/OUTFIT-RECOMMENDATIONS.md) and [offline support](docs/OFFLINE-SUPPORT.md).
 
-See [offline setup and manual acceptance](docs/OFFLINE-SUPPORT.md). Offline wardrobe storage/editing is verified in headless desktop Chrome. Real-camera orientation, physical-device/installed-PWA acceptance and update waiting behavior across multiple tabs remain unverified. On-device AI inference and deployment are separate milestones. Live photo integration and reload acceptance remain separately user-confirmed.
+Physical-device/installed-PWA acceptance, broad recommendation quality, fresh live cloud naming and multi-tab update acceptance remain unverified. Earlier cloud photo save/reload was user-confirmed before the chat redesign. Wear-confirmation/finish-wear/rating UI and deployment are separate follow-ups.
 
 ## License
 

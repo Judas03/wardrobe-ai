@@ -16,6 +16,10 @@
     "check:sdk": "node scripts/check-sdk.mjs",
     "check:wardrobe": "node scripts/check-wardrobe.mjs",
     "check:wardrobe:browser": "node scripts/check-wardrobe-browser.mjs",
+    "check:outfits:browser": "node scripts/check-outfits-browser.mjs",
+    "check:chat:browser": "node scripts/check-chat-browser.mjs",
+    "check:chat:live": "node scripts/check-chat-live.mjs",
+    "check:outfits:live": "node scripts/check-chat-live.mjs",
     "check:offline:browser": "node scripts/check-offline-browser.mjs",
     "check:tooling": "node scripts/check-tooling.mjs",
     "firebase": "node scripts/firebase-cli.mjs"

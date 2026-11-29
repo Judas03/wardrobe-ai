@@ -49,6 +49,22 @@ export interface OutfitRequest {
   temperatureC?: number; // user entered; no weather inference
   dressCode?: string;
   preferences?: string;
+  weather?: OutfitWeatherContext;
+  time?: string; // explicitly requested town-local HH:mm
+}
+export interface OutfitWeatherContext {
+  town: string;
+  date: string;
+  timezone: string;
+  temperatureMinC: number;
+  temperatureMaxC: number;
+  rainProbability: number;
+  windKph: number;
+  summary: string;
+  fetchedAt: IsoDateTime;
+  source: 'OPEN_METEO';
+  localTime?: string;
+  temperatureC?: number;
 }
 // Model output contains IDs only. Application code attaches snapshot revisions,
 // generated IDs/timestamps and verified source after successful runtime parsing.
@@ -198,7 +214,7 @@ export interface WardrobeRepositoryHandle {
 
 /** Injected service connecting photo capture/review to AI analysis. */
 export type PhotoTaggingResult =
-  | { kind: 'REVIEW'; hints: ReviewedTags; inferenceSource: InferenceSource }
+  | { kind: 'REVIEW'; hints: ReviewedTags; suggestedLabel?: string; inferenceSource: InferenceSource }
   | { kind: 'CLEARER_PHOTO'; message: string; inferenceSource: InferenceSource };
 export interface PhotoTaggingService {
   // Capture and analysis are distinct actions. Show this exact normalized image

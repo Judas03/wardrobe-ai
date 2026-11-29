@@ -20,13 +20,13 @@ The wardrobe stylesheet is used with small disclosure styles. Existing `index.ht
 ## Repeatable verification
 
 ```sh
-.local/npm.sh run check:wardrobe
-.local/npm.sh run typecheck
-.local/npm.sh test
-.local/npm.sh run build
-.local/npm.sh run dev -- --port 5173 --strictPort
+npm run check:wardrobe
+npm run typecheck
+npm test
+npm run build
+npm run dev -- --port 5173 --strictPort
 # In a second terminal, with desktop Chrome available:
-.local/npm.sh run check:wardrobe:browser
+npm run check:wardrobe:browser
 ```
 
 The compatibility probe checks actual exports against shared v1 signatures. The 96 tests in eight files include real repository conformance and rollback fault injection using fake-indexeddb; AI transports are mocked. Vitest is restricted to the current tests tree so ignored historical review copies do not inflate results.
@@ -66,7 +66,7 @@ Verification against the actual production entry, with synthetic manually approv
 - Delete-all clears garments/photos while disconnected. CacheStorage still contains only app assets; API requests do not receive app HTML. The 390px screenshot has no horizontal overflow and was visually inspected.
 - No external page requests or uncaught browser exceptions. The 96 unit tests, TypeScript, compatibility/SDK checks, build and the existing 10-check consent/race/storage browser regression pass.
 
-Repeat with `npm run build` followed by `npm run check:offline:browser` (or `.local/npm.sh` on the configured Mac). The check owns a temporary profile and a separate preview port; it stops its server and deletes the profile. Private evidence and screenshots remain under ignored `.local/offline-browser/` and `.local/wardrobe-browser/`.
+Repeat with `npm run build` followed by `npm run check:offline:browser`. The check owns a temporary profile and a separate preview port; it stops its server and deletes the profile. Private evidence and screenshots remain under ignored `.local/offline-browser/` and `.local/wardrobe-browser/`.
 
 Headless desktop Chrome establishes offline wardrobe access/editing for this test, not physical-device, installed-PWA, real-camera or on-device-AI acceptance. Multi-tab update waiting remains an independent acceptance task. See [offline support](OFFLINE-SUPPORT.md) for the manual check and collaborator scope. No deployment or cloud configuration change is included.
 
@@ -80,3 +80,11 @@ Use the registered browser at the existing origin, or explicitly authorize a syn
 4. Reload the exact same origin/profile. Verify label, edited tags, availability and decoded photo. Confirm reload causes no new analysis.
 
 Do not turn a controlled browser response, successful build or saved manual garment into a live-model claim. A reload is separate from a disconnected restart. On-device outfit reasoning, physical-device/installed-PWA acceptance and deployment follow independently.
+
+## Outfit suggestion follow-up — November 29, 2026
+
+The first on-device outfit suggestion flow is implemented on top of this baseline, using the unchanged v1 schemas and validators. It includes explicit browser-model preparation, bounded available-clothing metadata, strict response/source checks, request-snapshot revisions, concurrent-storage revalidation and cancellation guards. Suggestions do not write wear history or alter availability. Delete-all immediately clears/unmounts the outfit flow as well as clearing the local records. The earlier unimplemented-outfit notes above describe the wardrobe slice's historical checkpoint. See [outfit recommendations](OUTFIT-RECOMMENDATIONS.md) for usage, test commands and the separate live-model acceptance status.
+
+## Chat-first follow-up — November 29, 2026
+
+User feedback replaces the default form-based screen with a soft-color chat and photo wardrobe. The real services/repository are retained. Clothing names are suggested automatically; explicit Analyze photo and Save to wardrobe gestures replace the old checkbox-heavy flow. A bounded on-device action planner handles conversation and proposes confirmations for wardrobe changes. Optional town weather uses Open-Meteo without device location. These are additive optional domain fields, not a database migration. Earlier UI instructions and checkbox counts above are historical. Current workflows and verification boundaries are in [chat experience](CHAT-EXPERIENCE.md).

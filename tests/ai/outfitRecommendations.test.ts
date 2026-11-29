@@ -1,0 +1,187 @@
+import { describe, expect, it, vi } from 'vitest';
+import { InferenceSource } from 'firebase/ai';
+import { createOutfitService, selectOutfitGarments, type OutfitClient } from '../../src/ai/outfitRecommendations.js';
+import type { Garment, WardrobeRepositoryV1, WearHistoryEntry } from '../../src/domain/index.js';
+import { garment, ids, activeWear } from '../contracts/fixtures.js';
+
+const top = () => garment(ids.top, 'TOP');
+const bottom = () => garment(ids.bottom, 'BOTTOM');
+const valid = () => ({ kind: 'OUTFITS', outfits: [{ garmentIds: [ids.top, ids.bottom], reason: 'A simple casual combination.' }] });
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>(done => { resolve = done; });
+  return { promise, resolve };
+}
+function setup() {
+  let records: readonly Garment[] = [top(), bottom()];
+  const list = vi.fn(async () => ({ ok: true as const, value: records }));
+  const history = vi.fn(async () => ({ ok: true as const, value: [] as WearHistoryEntry[] }));
+  const repository = { listGarments: list, listWearHistory: history } as unknown as WardrobeRepositoryV1;
+  const generate = vi.fn<OutfitClient['generate']>(async () => ({ response: { inferenceSource: InferenceSource.ON_DEVICE,
+    text: () => JSON.stringify(valid()) } }));
+  const prepare = vi.fn<OutfitClient['prepare']>(async () => {});
+  const factory = vi.fn(() => ({ generate, prepare }));
+  const service = createOutfitService(factory, { preparationTimeoutMs: 80, inferenceTimeoutMs: 80 });
+  const signal = new AbortController().signal;
+  const run = (input = {}) => service.recommend({ request: { occasion: 'Dinner' }, repository, signal, ...input });
+  const ready = () => service.prepare({ signal });
+  return { service, repository, factory, generate, prepare, signal, run, ready, list, history,
+    replace(value: readonly Garment[]) { records = value; } };
+}
+
+describe('on-device outfit inference with controlled transports', () => {
+  it('is lazy and needs explicit preparation before any model request', async () => {
+    const t = setup();
+    expect(t.factory).not.toHaveBeenCalled();
+    expect(await t.run()).toMatchObject({ ok: false, error: { code: 'NOT_READY' } });
+    expect(t.generate).not.toHaveBeenCalled();
+    expect(await t.ready()).toEqual({ ok: true, value: undefined });
+    const result = await t.run();
+    expect(result).toMatchObject({ ok: true, value: { inferenceSource: 'on_device', considered: 2,
+      output: { kind: 'OUTFITS', proposals: [{ items: [{ garmentId: ids.top, revision: 1 }, { garmentId: ids.bottom, revision: 1 }] }] } } });
+    expect(t.list).toHaveBeenCalledTimes(2);
+    expect(t.generate.mock.calls[0][2]).toEqual([ids.top, ids.bottom]);
+  });
+  it('resolves category slots from short references onto the original UUIDs and revisions', async () => {
+    const t = setup(); await t.ready();
+    t.generate.mockResolvedValue({response:{inferenceSource:'on_device',text:()=>JSON.stringify({kind:'OUTFITS',outfits:[{top:'G1',bottom:'G2',reason:'A casual pairing.'}]})}});
+    expect(await t.run()).toMatchObject({ok:true,value:{output:{kind:'OUTFITS',proposals:[{items:[{garmentId:ids.top,revision:1},{garmentId:ids.bottom,revision:1}]}]}}});
+    const prompt = (t.generate.mock.calls[0][0].contents[0].parts[0] as {text:string}).text;
+    expect(prompt).not.toContain(ids.top); expect(prompt).not.toContain(ids.bottom);
+    expect(prompt).toContain('G1');
+    const constraint = t.generate.mock.calls[0][3] as {anyOf:{properties:{outfits?:{items:{anyOf:{required:string[]}[]}}}}[]};
+    expect(constraint.anyOf[0].properties.outfits!.items.anyOf[0].required).toEqual(['top','bottom','reason']);
+  });
+  it.each([
+    {top:'G1',reason:'Missing bottom'}, {top:'G1',bottom:'G1',reason:'Same piece'},
+    {top:'G1',bottom:'G99',reason:'Unknown reference'}, {onePiece:'G1',reason:'Wrong category'},
+    {top:'G1',bottom:'G2',shoes:'G1',reason:'Wrong accessory category'},
+  ])('rejects incomplete or wrong-category slot selections (case %#)', async outfit => {
+    const t=setup();await t.ready();t.generate.mockResolvedValue({response:{inferenceSource:'on_device',text:()=>JSON.stringify({kind:'OUTFITS',outfits:[outfit]})}});
+    expect(await t.run()).toMatchObject({ok:false,error:{code:'INVALID_RESPONSE'}});
+  });
+  it('accepts a one-piece and real optional pieces without allowing category duplication', async () => {
+    const t=setup();t.replace([garment(ids.dress,'ONE_PIECE'),garment(ids.top,'SHOES'),garment(ids.bottom,'LAYER')]);await t.ready();
+    t.generate.mockResolvedValue({response:{inferenceSource:'on_device',text:()=>JSON.stringify({kind:'OUTFITS',outfits:[{onePiece:'G1',shoes:'G2',layer:'G3',reason:'A complete look.'}]})}});
+    expect(await t.run()).toMatchObject({ok:true,value:{output:{kind:'OUTFITS',proposals:[{items:[{garmentId:ids.dress},{garmentId:ids.top},{garmentId:ids.bottom}]}]}}});
+  });
+
+  it('projects only bounded reviewed metadata, history IDs and scores; no photos or comments', async () => {
+    const t = setup();
+    const available = [top(), bottom(), ...Array.from({ length: 30 }, () => garment(crypto.randomUUID(), 'ACCESSORY'))];
+    t.replace([...available, { ...garment(ids.dress, 'ONE_PIECE'), availability: 'LAUNDRY' }]);
+    const wear = activeWear([top(), bottom()]);
+    t.history.mockResolvedValue({ ok: true, value: Array.from({ length: 12 }, () => ({ wear,
+      rating: { id: crypto.randomUUID(), schemaVersion: 1, wearRecordId: wear.id, score: 5,
+        comment: 'PRIVATE_COMMENT', createdAt: wear.startedAt, updatedAt: wear.startedAt } })) });
+    await t.ready();
+    const result = await t.run({ request: { occasion: 'Dinner', preferences: 'Prefer neutral colors.' } });
+    expect(result).toMatchObject({ ok: true, value: { considered: 24, totalAvailable: 32 } });
+    const prompt = (t.generate.mock.calls[0][0].contents[0].parts[0] as { text: string }).text;
+    const payload = JSON.parse(prompt.split('\n\n').at(-1)!);
+    expect(payload.availableGarments).toHaveLength(24);
+    expect(payload.recentWear).toHaveLength(8); expect(payload.ratings).toHaveLength(8);
+    expect(Object.keys(payload.availableGarments[0]).sort()).toEqual(['id', 'label', 'revision', 'tags']);
+    for (const forbidden of ['photoId', 'blob', 'PRIVATE_COMMENT', ids.dress, 'reviewedAt']) expect(prompt).not.toContain(forbidden);
+  });
+
+  it('keeps a complete outfit in the subset even after many accessories', () => {
+    const selected = selectOutfitGarments([...Array.from({ length: 30 }, () => garment(crypto.randomUUID(), 'ACCESSORY')), top(), bottom()]);
+    expect(selected).toHaveLength(24);
+    expect(selected.some(item => item.id === ids.top)).toBe(true);
+    expect(selected.some(item => item.id === ids.bottom)).toBe(true);
+  });
+
+  it('rejects unavailable basics and invalid inputs before model inference', async () => {
+    const t = setup(); await t.ready();
+    for (const request of [{ occasion: ' ' }, { occasion: 'Dinner', preferences: 'x'.repeat(601) }, { occasion: 'Dinner', temperatureC: NaN }]) {
+      expect(await t.run({ request })).toMatchObject({ ok: false, error: { code: 'INVALID_INPUT' } });
+    }
+    t.replace([top(), { ...bottom(), availability: 'LAUNDRY' }]);
+    expect(await t.run()).toMatchObject({ ok: false, error: { code: 'NO_OUTFIT' } });
+    expect(t.generate).not.toHaveBeenCalled();
+  });
+
+  it.each([undefined, 'unknown', InferenceSource.IN_CLOUD])('rejects unverified/local-mismatched source %s', async source => {
+    const t = setup(); await t.ready();
+    t.generate.mockResolvedValue({ response: { inferenceSource: source, text: () => JSON.stringify(valid()) } });
+    expect(await t.run()).toMatchObject({ ok: false, error: { code: 'UNVERIFIED_SOURCE' } });
+  });
+
+  it.each([
+    'not JSON', '{}', 'x'.repeat(16_385),
+    JSON.stringify({ kind: 'OUTFITS', outfits: [{ garmentIds: [ids.top], reason: 'Incomplete' }] }),
+    JSON.stringify({ kind: 'OUTFITS', outfits: [{ garmentIds: [ids.top, ids.bottom, ids.top], reason: 'Duplicate' }] }),
+    JSON.stringify({ kind: 'OUTFITS', outfits: [{ garmentIds: [ids.top, ids.dress], reason: 'Invented' }] }),
+    JSON.stringify({ ...valid(), secret: 'extra' }),
+  ])('rejects malformed, invented, duplicate or incomplete output (case %#)', async text => {
+    const t = setup(); await t.ready();
+    t.generate.mockResolvedValue({ response: { inferenceSource: 'on_device', text: () => text } });
+    expect(await t.run()).toMatchObject({ ok: false, error: { code: 'INVALID_RESPONSE' } });
+  });
+
+  it('rejects an existing wardrobe ID outside the supplied subset', async () => {
+    const t = setup(); await t.ready();
+    const extras = Array.from({ length: 25 }, () => garment(crypto.randomUUID(), 'ACCESSORY'));
+    t.replace([top(), bottom(), ...extras]);
+    t.generate.mockResolvedValue({ response: { inferenceSource: 'on_device', text: () => JSON.stringify({
+      kind: 'OUTFITS', outfits: [{ garmentIds: [ids.top, ids.bottom, extras.at(-1)!.id], reason: 'Outside subset' }],
+    }) } });
+    expect(await t.run()).toMatchObject({ ok: false, error: { code: 'INVALID_RESPONSE' } });
+  });
+
+  it.each(['edit', 'delete', 'laundry'])('rejects a wardrobe %s during inference without refreshing revisions', async kind => {
+    const t = setup(); await t.ready();
+    t.generate.mockImplementation(async () => {
+      t.replace(kind === 'delete' ? [top()] : [top(), { ...bottom(), revision: 2,
+        availability: kind === 'laundry' ? 'LAUNDRY' : 'AVAILABLE' }]);
+      return { response: { inferenceSource: 'on_device', text: () => JSON.stringify(valid()) } };
+    });
+    expect(await t.run()).toMatchObject({ ok: false, error: { code: 'STALE_WARDROBE' } });
+  });
+
+  it('accepts a verified clarification and still rejects it after deletion', async () => {
+    const t = setup(); await t.ready();
+    t.generate.mockResolvedValue({ response: { inferenceSource: 'on_device', text: () => JSON.stringify({ kind: 'CLARIFICATION', question: 'Is this dinner casual?' }) } });
+    expect(await t.run()).toMatchObject({ ok: true, value: { output: { kind: 'CLARIFICATION' } } });
+    t.generate.mockImplementation(async () => { t.replace([]); return { response: { inferenceSource: 'on_device', text: () => JSON.stringify({ kind: 'CLARIFICATION', question: 'Casual?' }) } }; });
+    expect(await t.run()).toMatchObject({ ok: false, error: { code: 'STALE_WARDROBE' } });
+  });
+
+  it('discards cancelled and timed-out inference even if the transport ignores abort', async () => {
+    const t = setup(); await t.ready();
+    const transport = deferred<Awaited<ReturnType<OutfitClient['generate']>>>();
+    t.generate.mockReturnValue(transport.promise);
+    const controller = new AbortController();
+    const pending = t.run({ signal: controller.signal });
+    await vi.waitFor(() => expect(t.generate).toHaveBeenCalled());
+    controller.abort();
+    expect(await pending).toMatchObject({ ok: false, error: { code: 'CANCELLED' } });
+    expect(await t.run()).toMatchObject({ ok: false, error: { code: 'TIMEOUT' } });
+    transport.resolve({ response: { inferenceSource: 'on_device', text: () => JSON.stringify(valid()) } });
+    await Promise.resolve();
+    expect(t.list).toHaveBeenCalledTimes(2); // No late post-inference reread.
+  });
+
+  it('ignores late preparation and progress after cancel, allowing a fresh preparation', async () => {
+    const t = setup(); const old = deferred<void>();
+    t.prepare.mockReturnValueOnce(old.promise);
+    const controller = new AbortController(); const progress = vi.fn();
+    const pending = t.service.prepare({ signal: controller.signal, onProgress: progress });
+    controller.abort();
+    expect(await pending).toMatchObject({ ok: false, error: { code: 'CANCELLED' } });
+    t.prepare.mock.calls[0][0]?.(0.5); old.resolve();
+    await Promise.resolve();
+    expect(progress).not.toHaveBeenCalled();
+    expect(await t.run()).toMatchObject({ ok: false, error: { code: 'NOT_READY' } });
+    expect(await t.ready()).toMatchObject({ ok: true });
+  });
+
+  it('turns transport errors into safe messages without leaking private details', async () => {
+    const t = setup(); await t.ready();
+    t.generate.mockRejectedValue(new Error('PRIVATE_MODEL_OR_PROVIDER_TEXT'));
+    const result = await t.run();
+    expect(result).toMatchObject({ ok: false, error: { code: 'INFERENCE_FAILED' } });
+    expect(JSON.stringify(result)).not.toContain('PRIVATE_MODEL_OR_PROVIDER_TEXT');
+  });
+});

@@ -20,3 +20,25 @@ exports/
 *.db
 **/[Aa][Gg][Ee][Nn][Tt].[Mm][Dd]
 **/[Aa][Gg][Ee][Nn][Tt][Ss].[Mm][Dd]
+
+# Credentials and machine-specific settings
+.aws/
+.ssh/
+.npmrc
+.netrc
+.vscode/
+.idea/
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+*.keystore
+*service-account*.json
+*serviceAccount*.json
+
+# Generated diagnostics and test artifacts
+*.log
+*.tsbuildinfo
+playwright-report/
+test-results/

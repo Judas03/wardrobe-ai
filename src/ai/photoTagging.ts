@@ -71,7 +71,8 @@ export function createPhotoTaggingService(
         const output = photoModelOutputSchema.safeParse(json);
         if (!output.success) throw new PhotoAIError('INVALID_RESPONSE', 'The model response did not match the allowed tag schema. No hints have been accepted.');
         return { ok: true, value: output.data.kind === 'REVIEW'
-          ? { kind: 'REVIEW', hints: output.data.hints, inferenceSource: source.value }
+          ? { kind: 'REVIEW', hints: output.data.hints,
+            ...(output.data.label ? { suggestedLabel: output.data.label } : {}), inferenceSource: source.value }
           : { kind: 'CLEARER_PHOTO', message: output.data.message, inferenceSource: source.value } };
       })()]);
     } catch (error) {

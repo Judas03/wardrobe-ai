@@ -1,0 +1,100 @@
+import { describe, expect, it, vi } from 'vitest';
+import { createChatAgent } from '../../src/ai/chatAgent.js';
+import type { OutfitClient } from '../../src/ai/outfitRecommendations.js';
+import { garment, ids } from '../contracts/fixtures.js';
+
+function setup(output: unknown = { action: 'AVAILABILITY', garmentId: ids.top, status: 'LAUNDRY' }, source = 'on_device') {
+  const generate = vi.fn<OutfitClient['generate']>(async (_request, _options, _ids, constraint) => ({ response: { inferenceSource: source,
+    text: () => JSON.stringify(constraint && 'enum' in constraint ? (output as {action:string}).action : output) } }));
+  const factory = vi.fn(() => ({ prepare: async () => {}, generate }));
+  const agent = createChatAgent(factory, 100);
+  const input = { turns: [{ role: 'user' as const, text: 'Put my top in the laundry' }],
+    garments: [garment(ids.top, 'TOP')], context: { town: null, pending: null, selectedGarmentId: null }, signal: new AbortController().signal };
+  return { agent, input, generate, factory };
+}
+describe('local chat action planner', () => {
+  it('is lazy and binds a proposed change to the supplied revision without writing', async () => {
+    const t = setup(); expect(t.factory).not.toHaveBeenCalled();
+    expect(await t.agent.plan(t.input)).toMatchObject({ ok: false, error: { code: 'NOT_READY' } });
+    await t.agent.prepare(t.input.signal);
+    expect(await t.agent.plan(t.input)).toMatchObject({ ok: true, value: { target: { id: ids.top, revision: 1 }, inferenceSource: 'on_device' } });
+  });
+  it.each(['in_cloud', 'unknown'])('rejects source %s', async source => {
+    const t = setup({ action: 'SHOW_WARDROBE' }, source); await t.agent.prepare(t.input.signal);
+    expect(await t.agent.plan(t.input)).toMatchObject({ ok: false, error: { code: 'UNVERIFIED_SOURCE' } });
+  });
+  it.each([
+    { action: 'DELETE', garmentId: ids.bottom }, { action: 'AVAILABILITY', garmentId: ids.top, status: 'WEARING' },
+    { action: 'REPLY', text: 'Hello', extra: 'ignored?' }, { action: 'DO_ANYTHING', command: 'delete all' },
+  ])('rejects invented targets or unsupported actions (case %#)', async output => {
+    const t = setup(output); await t.agent.prepare(t.input.signal);
+    expect(await t.agent.plan(t.input)).toMatchObject({ ok: false, error: { code: 'INVALID_RESPONSE' } });
+  });
+  it('includes selected piece in a bounded metadata-only context and excludes photos', async () => {
+    const t = setup({ action: 'SHOW_WARDROBE' }); await t.agent.prepare(t.input.signal);
+    const many = Array.from({ length: 30 }, () => garment(crypto.randomUUID(), 'TOP'));
+    const chosen = many.at(-1)!;
+    await t.agent.plan({ ...t.input, garments: many, context: { ...t.input.context, selectedGarmentId: chosen.id } });
+    const text = (t.generate.mock.calls.at(-1)![0].contents[0].parts[0] as { text: string }).text;
+    const data = JSON.parse(text.split('\n\n').at(-1)!);
+    expect(data.wardrobe).toHaveLength(24); expect(data.wardrobe[0].id).toBe(chosen.id);
+    expect(text).not.toContain('photoId'); expect(text).not.toContain('blob');
+  });
+  it('preserves pending context and returns weather/occasion as intent, not invented conditions', async () => {
+    const t = setup({ action: 'OUTFIT', town: 'Bangkok', day: 'TOMORROW', occasion: 'Dinner', preferences: null, skipWeather: false });
+    await t.agent.prepare(t.input.signal);
+    expect(await t.agent.plan(t.input)).toMatchObject({ ok: true, value: { action: { action: 'OUTFIT', day: 'TOMORROW' } } });
+  });
+  it('separates the latest weather question from an older outfit/skip-weather request', async () => {
+    const t = setup({ action: 'WEATHER', town: 'Bangkok', day: 'TOMORROW' }); await t.agent.prepare(t.input.signal);
+    await t.agent.plan({ ...t.input, turns: [
+      { role: 'user', text: 'Choose an outfit. Skip weather.' }, { role: 'assistant', text: 'Here is an outfit.' },
+      { role: 'user', text: 'What is the weather in Bangkok tomorrow?' },
+    ] });
+    const parts = t.generate.mock.calls.at(-1)![0].contents[0].parts as { text: string }[];
+    const data = JSON.parse(parts[0].text.split('\n\n').at(-1)!);
+    expect(data.currentMessage).toBe('What is the weather in Bangkok tomorrow?');
+    expect(data.earlierConversation).toHaveLength(0);
+    expect(parts[0].text).not.toContain('Choose an outfit. Skip weather.');
+    expect(parts[1].text).not.toContain('Skip weather');
+    expect(parts[1].text).toContain('What is the weather in Bangkok tomorrow?');
+  });
+  it('accepts an exact plain-text SDK enum route and still validates structured arguments', async () => {
+    const t = setup({ action: 'WEATHER', town: 'Bangkok', day: 'TODAY' }); await t.agent.prepare(t.input.signal);
+    const original = t.generate.getMockImplementation()!;
+    t.generate.mockImplementation((request, options, ids, constraint) => constraint && 'enum' in constraint
+      ? Promise.resolve({response:{inferenceSource:'on_device',text:()=> 'WEATHER'}})
+      : original(request, options, ids, constraint));
+    expect(await t.agent.plan(t.input)).toMatchObject({ok:true,value:{action:{action:'WEATHER',town:'Bangkok'}}});
+  });
+  it('treats model null placeholders as missing town/preferences, preserving ordinary names', async () => {
+    const t = setup({ action: 'OUTFIT', town: 'null', day: 'TODAY', occasion: 'Lunch', preferences: ' NULL ', skipWeather: false });
+    await t.agent.prepare(t.input.signal);
+    expect(await t.agent.plan(t.input)).toMatchObject({ok:true,value:{action:{town:null,preferences:null}}});
+    const named = setup({action:'WEATHER',town:'Nullarbor',day:'TODAY'}); await named.agent.prepare(named.input.signal);
+    expect(await named.agent.plan(named.input)).toMatchObject({ok:true,value:{action:{town:'Nullarbor'}}});
+  });
+  it('keeps an explicitly extracted evening time and selected town in the action', async () => {
+    const t=setup({action:'OUTFIT',occasion:'Casual hangout with a friend',town:null,day:'TODAY',time:'17:00',preferences:null,skipWeather:false});await t.agent.prepare(t.input.signal);
+    expect(await t.agent.plan({...t.input,turns:[{role:'user',text:'what do i wear for casual hangout with my friend later this evening around 5pm'}],context:{...t.input.context,town:'Bangkok, Thailand'}})).toMatchObject({ok:true,value:{action:{time:'17:00',occasion:'Casual hangout with a friend'}}});
+  });
+  it('does not replay an older laundry instruction for a clean/ready follow-up', async () => {
+    const t=setup({action:'AVAILABILITY',garmentId:ids.top,status:'AVAILABLE'});await t.agent.prepare(t.input.signal);
+    await t.agent.plan({...t.input,context:{...t.input.context,selectedGarmentId:ids.top},turns:[{role:'user',text:'My top is in the laundry.'},{role:'assistant',text:'Top: in the laundry.'},{role:'user',text:'My top is clean and ready to wear again.'}]});
+    const prompt=(t.generate.mock.calls.at(-1)![0].contents[0].parts[0] as {text:string}).text;
+    const data=JSON.parse(prompt.split('\n\n').at(-1)!);
+    expect(data.earlierConversation).toEqual([]);expect(data.context.selectedGarmentId).toBe(ids.top);
+    expect(prompt).not.toContain('My top is in the laundry.');expect(prompt).toContain('AVAILABLE');
+  });
+  it('ignores a cancelled transport and never returns the late action', async () => {
+    const t = setup(); await t.agent.prepare(t.input.signal);
+    let resolve!: (value: Awaited<ReturnType<OutfitClient['generate']>>) => void;
+    t.generate.mockImplementation((_request, _options, _ids, constraint) => constraint && 'enum' in constraint
+      ? Promise.resolve({response:{inferenceSource:'on_device',text:()=>JSON.stringify('DELETE')}})
+      : new Promise(done => { resolve = done; }));
+    const controller = new AbortController(); const pending = t.agent.plan({ ...t.input, signal: controller.signal });
+    await vi.waitFor(() => expect(resolve).toBeTypeOf('function')); controller.abort();
+    expect(await pending).toMatchObject({ ok: false, error: { code: 'CANCELLED' } });
+    resolve({ response: { inferenceSource: 'on_device', text: () => JSON.stringify({ action: 'DELETE', garmentId: ids.top }) } });
+  });
+});

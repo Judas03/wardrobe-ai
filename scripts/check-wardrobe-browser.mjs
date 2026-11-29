@@ -44,7 +44,7 @@ async function set(selector, value) {
 }
 async function choosePhoto(color = '#355b91') {
   await evaluate(`(async () => {const c=document.createElement('canvas');c.width=2000;c.height=1200;const ctx=c.getContext('2d');ctx.fillStyle='#fafafa';ctx.fillRect(0,0,c.width,c.height);ctx.fillStyle=${JSON.stringify(color)};ctx.beginPath();for(const [x,y] of [[700,200],[500,300],[300,600],[500,750],[650,550],[650,1050],[1350,1050],[1350,550],[1500,750],[1700,600],[1500,300],[1300,200],[1200,300],[800,300]])ctx.lineTo(x,y);ctx.closePath();ctx.fill();const b=await new Promise(r=>c.toBlob(r,'image/png'));const dt=new DataTransfer();dt.items.add(new File([b],'synthetic-shirt.png',{type:'image/png'}));const el=document.querySelector('input[type=file]');el.files=dt.files;el.dispatchEvent(new Event('change',{bubbles:true}));})()`);
-  await until(`!!document.querySelector('.preview-image') && !document.querySelector('input[type=file]').disabled`);
+  await until(`!!document.querySelector('.preview-image,.chat-photo-preview') && !document.querySelector('input[type=file]').disabled`);
 }
 async function consentAndSend() {
   assert(await evaluate(`!document.querySelector('.photo-consent input').checked`), 'Fresh consent required');
@@ -86,11 +86,11 @@ try {
   await send('Fetch.enable', { patterns: [{ urlPattern: '*' }] });
   await send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 1000, deviceScaleFactor: 1, mobile: false });
   await send('Page.navigate', { url: origin });
-  await until(`document.body.textContent.includes('Local wardrobe ready') && !!document.querySelector('input[type=file]')`);
+  await until(`!!document.querySelector('.stylist-app') && !!document.querySelector('input[type=file]')`);
   await choosePhoto();
-  assert(await evaluate(`document.querySelector('.photo-consent input') && !document.querySelector('.photo-consent input').checked`));
-  assert(await evaluate(`document.querySelector('.preview-image').naturalWidth===1600`));
-  assert(await evaluate(`document.body.textContent.includes('ONLY_IN_CLOUD') && document.body.textContent.includes('maxOutputTokens') && document.body.textContent.includes('Analyze the single visible garment')`));
+  assert(await evaluate(`document.querySelector('.photo-disclosure')?.textContent.includes('Only this photo')`));
+  assert(await evaluate(`document.querySelector('.chat-photo-preview').naturalWidth===1600`));
+  assert(await evaluate(`document.body.textContent.includes('maxOutputTokens') && document.body.textContent.includes('Analyze the single visible garment')`));
   assert.equal(external.size, 0);
   checks.push('Actual product mounts real service/repository; local selection/preview/disclosure sends no external request');
   await send('Page.navigate', { url: origin + '/tests/browser/wardrobe-harness.html' });

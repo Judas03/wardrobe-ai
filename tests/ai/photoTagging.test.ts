@@ -63,6 +63,10 @@ describe('photo service (mocked; no live Firebase calls)', () => {
     const { service } = setup({ ...review, hints: unknown });
     expect(await service.analyzePhoto(input)).toMatchObject({ ok: true, value: { hints: unknown } });
   });
+  it('returns a bounded suggested name without requiring manual entry', async () => {
+    expect(await setup({ ...review, label: 'Blue shirt' }).service.analyzePhoto(input)).toMatchObject({ ok: true, value: { suggestedLabel: 'Blue shirt' } });
+    expect(await setup({ ...review, label: 'x'.repeat(81) }).service.analyzePhoto(input)).toMatchObject({ ok: false, error: { code: 'INVALID_RESPONSE' } });
+  });
   it.each([undefined, 'cloud', 'only_in_cloud', InferenceSource.ON_DEVICE])('rejects missing/unexpected source %s', async source => {
     const { service, client } = setup();
     client.generate.mockResolvedValue({ response: { inferenceSource: source, text: () => JSON.stringify(review) } });

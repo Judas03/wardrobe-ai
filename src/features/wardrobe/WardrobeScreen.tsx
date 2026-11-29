@@ -81,7 +81,8 @@ export function WardrobeScreen({
   repository,
   photoTagging,
   onWardrobeChanged,
-}: WardrobeScreenProps) {
+  onLocalDataClearing,
+}: WardrobeScreenProps & { onLocalDataClearing?: (clearing: boolean) => void }) {
   const [garments, setGarments] = useState<readonly Garment[]>([]);
   const [filter, setFilter] = useState<AvailabilityFilter>('ALL');
   const [loading, setLoading] = useState(true);
@@ -594,6 +595,7 @@ export function WardrobeScreen({
 
   const handleDeleteAllLocalData = async () => {
     if (isDeletingAll) return;
+    onLocalDataClearing?.(true);
     mutationEpochRef.current += 1;
     prepAbortRef.current?.abort();
     taggingAbortRef.current?.abort();
@@ -619,6 +621,7 @@ export function WardrobeScreen({
     setPendingDeleteId(null);
     setGarments([]);
     setIsDeletingAll(false);
+    onLocalDataClearing?.(false);
 
     if (!result.ok) {
       setStatusBanner({ kind: 'error', text: getRepositoryErrorMessage(result.error.code) });
