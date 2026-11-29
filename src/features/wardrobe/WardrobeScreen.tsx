@@ -3,7 +3,6 @@ import type {
   Availability,
   Garment,
   Id,
-  PhotoInput,
   WardrobeScreenProps,
 } from '../../domain/index.js';
 import {
@@ -13,10 +12,11 @@ import {
 } from '../../pwa/storagePersistence.js';
 import { GarmentForm, type GarmentDraft, type ManualAvailability } from './GarmentForm.js';
 import {
-  getPhotoPrepErrorMessage,
-  getPhotoTaggingErrorMessage,
-  getRepositoryErrorMessage,
-} from './errorMessages.js';
+  createAddPhotoWorkflow,
+  type AddPhotoWorkflow,
+  type AddPhotoWorkflowState,
+} from './addPhotoWorkflow.js';
+import { getRepositoryErrorMessage } from './errorMessages.js';
 import { preparePhoto } from './preparePhoto.js';
 import {
   CATEGORY_LABELS,
@@ -40,20 +40,6 @@ const AVAILABILITY_LABELS: Record<Availability, string> = {
   LAUNDRY: 'Laundry',
   UNAVAILABLE: 'Unavailable',
 };
-
-function createEmptyDraft(): GarmentDraft {
-  return {
-    label: '',
-    category: 'TOP',
-    colorsText: '',
-    pattern: '',
-    stylesText: '',
-    occasionHintsText: '',
-    availability: 'AVAILABLE',
-    ownerApproved: false,
-    tagOrigin: 'MANUAL',
-  };
-}
 
 function createEditDraft(garment: Garment): GarmentDraft {
   return {
@@ -91,17 +77,17 @@ export function WardrobeScreen({
   const [thumbnailUrls, setThumbnailUrls] = useState<Record<string, string>>({});
   const thumbnailCacheRef = useRef<Map<Id, { photoId: Id; url: string }>>(new Map());
 
-  // Add-garment workflow state.
-  const [isPreparingPhoto, setIsPreparingPhoto] = useState(false);
-  const [draftPhoto, setDraftPhoto] = useState<PhotoInput | null>(null);
-  const [draftPhotoPreviewUrl, setDraftPhotoPreviewUrl] = useState<string | null>(null);
-  const draftPhotoUrlRef = useRef<string | null>(null);
-  const [addDraft, setAddDraft] = useState<GarmentDraft | null>(null);
+  // Add-garment workflow state (managed by addPhotoWorkflow for stale/abort safety).
+  const [addWorkflowState, setAddWorkflowState] = useState<AddPhotoWorkflowState>({
+    isPreparingPhoto: false,
+    photo: null,
+    previewUrl: null,
+    draft: null,
+    isAnalyzingPhoto: false,
+    prepError: null,
+    taggingNotice: null,
+  });
   const [addValidationError, setAddValidationError] = useState<string | null>(null);
-  const [isAnalyzingPhoto, setIsAnalyzingPhoto] = useState(false);
-  const [taggingNotice, setTaggingNotice] = useState<{ kind: 'info' | 'error'; text: string } | null>(
-    null,
-  );
   const [submittingAdd, setSubmittingAdd] = useState(false);
 
   // Edit / delete garment state.
@@ -125,18 +111,26 @@ export function WardrobeScreen({
   const [isDeletingAll, setIsDeletingAll] = useState(false);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
-  const prepAbortRef = useRef<AbortController | null>(null);
-  const taggingAbortRef = useRef<AbortController | null>(null);
+  const photoTaggingRef = useRef(photoTagging);
+  photoTaggingRef.current = photoTagging;
+  const mountedRef = useRef(true);
   const mutationEpochRef = useRef(0);
   const inFlightWriteRef = useRef<Promise<unknown> | null>(null);
 
-  const revokeDraftPreviewUrl = useCallback(() => {
-    if (draftPhotoUrlRef.current) {
-      URL.revokeObjectURL(draftPhotoUrlRef.current);
-      draftPhotoUrlRef.current = null;
-    }
-    setDraftPhotoPreviewUrl(null);
-  }, []);
+  const addWorkflowRef = useRef<AddPhotoWorkflow | null>(null);
+  if (addWorkflowRef.current === null) {
+    addWorkflowRef.current = createAddPhotoWorkflow({
+      preparePhoto,
+      analyzePhoto: input => photoTaggingRef.current.analyzePhoto(input),
+      createObjectUrl: blob => URL.createObjectURL(blob),
+      revokeObjectUrl: url => URL.revokeObjectURL(url),
+      onStateChange: next => {
+        if (mountedRef.current) {
+          setAddWorkflowState(next);
+        }
+      },
+    });
+  }
 
   const revokeAllThumbnailUrls = useCallback(() => {
     for (const entry of thumbnailCacheRef.current.values()) {
@@ -211,6 +205,7 @@ export function WardrobeScreen({
   }, []);
 
   useEffect(() => {
+    mountedRef.current = true;
     void loadWardrobe();
     void refreshStorageStatus();
 
@@ -226,17 +221,16 @@ export function WardrobeScreen({
     }
 
     return () => {
+      mountedRef.current = false;
       mutationEpochRef.current += 1;
-      prepAbortRef.current?.abort();
-      taggingAbortRef.current?.abort();
-      revokeDraftPreviewUrl();
+      addWorkflowRef.current?.reset();
       revokeAllThumbnailUrls();
       if (typeof window !== 'undefined') {
         window.removeEventListener('online', handleOnline);
         window.removeEventListener('offline', handleOffline);
       }
     };
-  }, [loadWardrobe, refreshStorageStatus, revokeAllThumbnailUrls, revokeDraftPreviewUrl]);
+  }, [loadWardrobe, refreshStorageStatus, revokeAllThumbnailUrls]);
 
   const trackWrite = useCallback(<T,>(promise: Promise<T>): Promise<T> => {
     inFlightWriteRef.current = promise;
@@ -248,121 +242,48 @@ export function WardrobeScreen({
   }, []);
 
   const clearAddWorkflow = useCallback(() => {
-    prepAbortRef.current?.abort();
-    taggingAbortRef.current?.abort();
-    revokeDraftPreviewUrl();
-    setIsPreparingPhoto(false);
-    setIsAnalyzingPhoto(false);
-    setDraftPhoto(null);
-    setAddDraft(null);
+    addWorkflowRef.current?.reset();
     setAddValidationError(null);
-    setTaggingNotice(null);
     if (fileInputRef.current) {
       fileInputRef.current.value = '';
     }
-  }, [revokeDraftPreviewUrl]);
+  }, []);
 
   const handleFileChange = async (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
-    if (!file || isDeletingAll) return;
+    if (!file || isDeletingAll || !addWorkflowRef.current) return;
 
-    prepAbortRef.current?.abort();
-    taggingAbortRef.current?.abort();
-    revokeDraftPreviewUrl();
-    setDraftPhoto(null);
-    setAddDraft(null);
     setAddValidationError(null);
-    setTaggingNotice(null);
     setStatusBanner(null);
-
-    const controller = new AbortController();
-    prepAbortRef.current = controller;
     const epoch = mutationEpochRef.current;
-    setIsPreparingPhoto(true);
 
-    const prepared = await preparePhoto(file, controller.signal);
-    if (epoch !== mutationEpochRef.current || controller.signal.aborted) {
-      setIsPreparingPhoto(false);
+    await addWorkflowRef.current.selectFile(file);
+    if (epoch !== mutationEpochRef.current || !mountedRef.current) {
       return;
     }
-    setIsPreparingPhoto(false);
 
-    if (!prepared.ok) {
-      setStatusBanner({ kind: 'error', text: getPhotoPrepErrorMessage(prepared.error.code) });
+    const next = addWorkflowRef.current.getState();
+    if (next.prepError) {
+      setStatusBanner({ kind: 'error', text: next.prepError });
       if (fileInputRef.current) {
         fileInputRef.current.value = '';
       }
-      return;
     }
-
-    const previewUrl = URL.createObjectURL(prepared.value.blob);
-    if (epoch !== mutationEpochRef.current) {
-      URL.revokeObjectURL(previewUrl);
-      return;
-    }
-    draftPhotoUrlRef.current = previewUrl;
-    setDraftPhotoPreviewUrl(previewUrl);
-    setDraftPhoto(prepared.value);
-    setAddDraft(createEmptyDraft());
   };
 
   const handleAnalyzePhoto = async () => {
-    if (!draftPhoto || !addDraft || isDeletingAll || isAnalyzingPhoto) return;
-
-    taggingAbortRef.current?.abort();
-    const controller = new AbortController();
-    taggingAbortRef.current = controller;
-    const epoch = mutationEpochRef.current;
-    setIsAnalyzingPhoto(true);
-    setTaggingNotice(null);
-
-    const result = await photoTagging.analyzePhoto({
-      photo: draftPhoto,
-      consent: { kind: 'SEND_THIS_PHOTO', granted: true },
-      signal: controller.signal,
-    });
-
-    if (epoch !== mutationEpochRef.current) {
-      return;
-    }
-    setIsAnalyzingPhoto(false);
-
-    if (!result.ok) {
-      setTaggingNotice({
-        kind: result.error.code === 'CANCELLED' ? 'info' : 'error',
-        text: getPhotoTaggingErrorMessage(result.error.code),
-      });
-      return;
-    }
-
-    if (result.value.kind === 'CLEARER_PHOTO') {
-      setTaggingNotice({ kind: 'info', text: result.value.message });
-      return;
-    }
-
-    const { hints, inferenceSource } = result.value;
-    setAddDraft(prev =>
-      prev
-        ? {
-            ...prev,
-            category: hints.category,
-            colorsText: formatTagList(hints.colors),
-            pattern: hints.pattern ?? '',
-            stylesText: formatTagList(hints.styles),
-            occasionHintsText: formatTagList(hints.occasionHints),
-            tagOrigin: 'AI_ASSISTED_REVIEW',
-            ownerApproved: false,
-          }
-        : prev,
-    );
-    setTaggingNotice({
-      kind: 'info',
-      text: `Suggested tags loaded (${inferenceSource}). Review and edit them, then check approval to save.`,
-    });
+    if (isDeletingAll || !addWorkflowRef.current) return;
+    await addWorkflowRef.current.analyzePhoto();
   };
 
   const handleAddSubmit = async () => {
-    if (!draftPhoto || !addDraft || isDeletingAll || submittingAdd) return;
+    const workflow = addWorkflowRef.current;
+    const { photo: draftPhoto, draft: addDraft, isAnalyzingPhoto } = addWorkflowState;
+    if (!workflow || !draftPhoto || !addDraft || isDeletingAll || submittingAdd) return;
+
+    if (isAnalyzingPhoto) {
+      workflow.cancelAnalysis();
+    }
 
     if (!addDraft.ownerApproved) {
       setAddValidationError('Check the approval box after reviewing these garment tags.');
@@ -567,8 +488,7 @@ export function WardrobeScreen({
   const handleDeleteAllLocalData = async () => {
     if (isDeletingAll) return;
     mutationEpochRef.current += 1;
-    prepAbortRef.current?.abort();
-    taggingAbortRef.current?.abort();
+    addWorkflowRef.current?.reset();
     setIsDeletingAll(true);
     setConfirmDeleteAll(false);
     setStatusBanner(null);
@@ -654,35 +574,32 @@ export function WardrobeScreen({
             ref={fileInputRef}
             type="file"
             accept="image/jpeg,image/png,image/webp"
-            disabled={isDeletingAll || isPreparingPhoto || submittingAdd}
+            disabled={isDeletingAll || addWorkflowState.isPreparingPhoto || submittingAdd}
             onChange={handleFileChange}
             aria-label="Choose garment photo"
           />
-          {isPreparingPhoto ? (
+          {addWorkflowState.isPreparingPhoto ? (
             <button
               type="button"
               className="btn btn-secondary"
-              onClick={() => {
-                prepAbortRef.current?.abort();
-                setIsPreparingPhoto(false);
-              }}
+              onClick={() => addWorkflowRef.current?.cancelPhotoPrep()}
             >
               Cancel photo prep
             </button>
           ) : null}
         </div>
 
-        {draftPhoto && draftPhotoPreviewUrl && addDraft ? (
+        {addWorkflowState.photo && addWorkflowState.previewUrl && addWorkflowState.draft ? (
           <div className="add-review-layout">
             <div className="preview-panel">
               <img
-                src={draftPhotoPreviewUrl}
+                src={addWorkflowState.previewUrl}
                 alt="Normalized garment preview"
                 className="preview-image"
               />
               <p className="muted small-text">
-                Normalized: {draftPhoto.width}x{draftPhoto.height}px · {draftPhoto.mimeType} ·{' '}
-                {formatBytes(draftPhoto.blob.size)}
+                Normalized: {addWorkflowState.photo.width}x{addWorkflowState.photo.height}px ·{' '}
+                {addWorkflowState.photo.mimeType} · {formatBytes(addWorkflowState.photo.blob.size)}
               </p>
 
               <div className="consent-box">
@@ -695,28 +612,32 @@ export function WardrobeScreen({
                   <button
                     type="button"
                     className="btn btn-secondary"
-                    disabled={isDeletingAll || isAnalyzingPhoto || submittingAdd}
+                    disabled={isDeletingAll || addWorkflowState.isAnalyzingPhoto || submittingAdd}
                     onClick={handleAnalyzePhoto}
                   >
-                    {isAnalyzingPhoto ? 'Analyzing photo...' : 'Send this photo for AI tag hints'}
+                    {addWorkflowState.isAnalyzingPhoto
+                      ? 'Analyzing photo...'
+                      : 'Send this photo for AI tag hints'}
                   </button>
-                  {isAnalyzingPhoto ? (
+                  {addWorkflowState.isAnalyzingPhoto ? (
                     <button
                       type="button"
                       className="btn btn-secondary"
-                      onClick={() => taggingAbortRef.current?.abort()}
+                      onClick={() => addWorkflowRef.current?.cancelAnalysis()}
                     >
                       Cancel analysis
                     </button>
                   ) : null}
                 </div>
-                {taggingNotice ? (
+                {addWorkflowState.taggingNotice ? (
                   <p
                     className={`banner ${
-                      taggingNotice.kind === 'error' ? 'banner-error' : 'banner-info'
+                      addWorkflowState.taggingNotice.kind === 'error'
+                        ? 'banner-error'
+                        : 'banner-info'
                     }`}
                   >
-                    {taggingNotice.text}
+                    {addWorkflowState.taggingNotice.text}
                   </p>
                 ) : null}
               </div>
@@ -724,11 +645,11 @@ export function WardrobeScreen({
 
             <GarmentForm
               mode="create"
-              draft={addDraft}
+              draft={addWorkflowState.draft}
               disabled={isDeletingAll}
               submitting={submittingAdd}
               validationError={addValidationError}
-              onChange={setAddDraft}
+              onChange={next => addWorkflowRef.current?.updateDraft(next)}
               onSubmit={handleAddSubmit}
               onCancel={clearAddWorkflow}
             />

@@ -37,7 +37,7 @@ const PHOTO_TAGGING_MESSAGES: Record<PhotoTaggingErrorCode, string> = {
     'AI photo tagging is not configured in this view. Review and enter garment tags manually.',
   CANCELLED: 'AI photo analysis was cancelled.',
   TIMEOUT: 'AI photo analysis timed out. You can retry or enter tags manually.',
-  INFERENCE_FAILED: 'AI photo analysis failed. Your photo remains local; enter tags manually or retry.',
+  INFERENCE_FAILED: 'AI photo analysis failed. Enter tags manually or retry.',
   INVALID_RESPONSE: 'AI returned an invalid tag format. Please enter tags manually.',
   UNVERIFIED_SOURCE: 'AI inference source could not be verified. Enter tags manually.',
 };
