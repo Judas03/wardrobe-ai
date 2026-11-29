@@ -1,0 +1,214 @@
+.outfit-board-dialog {
+  width: min(840px, calc(100vw - 32px));
+  max-height: calc(100dvh - 32px);
+  box-sizing: border-box;
+  padding: 24px;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: var(--surface);
+  color: var(--ink);
+  overflow: auto;
+  font: 14px/1.55 'Avenir Next', 'Segoe UI', sans-serif;
+}
+
+.outfit-board-dialog::backdrop {
+  background: rgb(20 15 25 / .5);
+}
+
+.outfit-board-dialog button:focus-visible {
+  outline: 2px solid var(--plum);
+  outline-offset: 4px;
+}
+
+.outfit-board-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 14px;
+}
+
+.outfit-board-header h2 {
+  margin: 0;
+  font-family: Georgia, serif;
+  font-weight: 400;
+  font-size: 26px;
+  line-height: 1.2;
+}
+
+.outfit-board-reason {
+  margin: 10px 0 4px;
+  color: var(--ink);
+}
+
+.outfit-board-subtitle,
+.outfit-board-note {
+  margin: 0 0 16px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.outfit-board-note {
+  margin: 14px 0 0;
+}
+
+.outfit-board-alert {
+  margin: 14px 0 0;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: var(--error-bg);
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.outfit-board-canvas {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 18px;
+  align-items: start;
+}
+
+.outfit-board-canvas[data-has-aside="true"] {
+  grid-template-columns: minmax(0, 1.35fr) minmax(210px, 0.9fr);
+}
+
+.outfit-board-primary {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  padding: 16px;
+  border-radius: 14px;
+  background: var(--fog);
+  border: 1px solid var(--line);
+  min-width: 0;
+}
+
+.outfit-board-aside {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  padding: 16px;
+  border-radius: 14px;
+  background: var(--fog);
+  border: 1px solid var(--line);
+  min-width: 0;
+}
+
+.outfit-board-piece {
+  margin: 0;
+  width: 100%;
+  max-width: 320px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.outfit-board-piece[data-board-slot="shoes"] {
+  max-width: 240px;
+}
+
+.outfit-board-aside .outfit-board-piece {
+  max-width: 260px;
+  margin-inline: auto;
+}
+
+.outfit-board-frame {
+  width: 100%;
+  aspect-ratio: 4 / 5;
+  max-height: 290px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--image-bg);
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+}
+
+.outfit-board-piece[data-board-slot="one-piece"] .outfit-board-frame {
+  max-height: 360px;
+}
+
+.outfit-board-piece[data-board-slot="shoes"] .outfit-board-frame {
+  aspect-ratio: 4 / 3;
+  max-height: 190px;
+}
+
+.outfit-board-frame img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.outfit-board-missing {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 12px;
+  text-align: center;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.outfit-board-piece figcaption {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 13px;
+  line-height: 1.35;
+}
+
+.outfit-board-piece figcaption strong {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.outfit-board-piece figcaption span {
+  color: var(--muted);
+  font-size: 12px;
+  flex-shrink: 0;
+}
+
+@media (max-width: 640px) {
+  .outfit-board-dialog {
+    width: calc(100vw - 24px);
+    padding: 16px;
+  }
+
+  .outfit-board-header h2 {
+    font-size: 22px;
+  }
+
+  .outfit-board-canvas[data-has-aside="true"] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .outfit-board-primary,
+  .outfit-board-aside {
+    padding: 12px;
+  }
+
+  .outfit-board-aside {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  .outfit-board-piece {
+    max-width: 100%;
+  }
+}
+
+@media (max-width: 360px) {
+  .outfit-board-dialog {
+    width: calc(100vw - 16px);
+    padding: 14px;
+  }
+
+  .outfit-board-aside {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
