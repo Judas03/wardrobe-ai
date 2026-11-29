@@ -1,6 +1,6 @@
 # Wardrobe AI shared contract v1.0.0
 
-Contract version 1.0.0 defines shared data structures, repository behavior and component interfaces. Persisted records use schemaVersion: 1 independently of the source contract version. Storage and AI implementations are not included yet.
+Contract version 1.0.0 defines shared data structures, repository behavior and component interfaces. Persisted records use schemaVersion: 1 independently of the source contract version. The cloud photo-tagging adapter and IndexedDB repository implement the existing interfaces under src/ai/ and src/storage/. Outfit inference remains unimplemented. These implementation notes do not change the shared contract.
 
 ## Authoritative exports
 
@@ -68,4 +68,4 @@ import { createWardrobeRepository } from '../../src/storage/index.js';
 defineRepositoryContractTests(createWardrobeRepository);
 ```
 
-The suite specifies reopen/Blob persistence, reviewed-only saves, invalid/stale/unavailable selections, racing confirmations, explicit completion, ratings, deletion/redaction and export/delete-all. It has not run against a storage implementation. Transaction rollback needs implementation-specific fault injection after tentative writes; browser image normalization and disconnected restart require separate real-browser checks.
+The suite specifies reopen/Blob persistence, reviewed-only saves, invalid/stale/unavailable selections, racing confirmations, explicit completion, ratings, deletion/redaction and export/delete-all. It now passes against the IndexedDB repository with fake-indexeddb, including implementation-specific rollback fault injection. Separate browser regressions cover actual image decoding, persistence and disconnected production-app restart; see [offline support](OFFLINE-SUPPORT.md). These checks do not establish live outfit inference.

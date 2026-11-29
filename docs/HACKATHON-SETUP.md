@@ -10,6 +10,10 @@ The selected MVP targets responsive web, with prepared desktop Chrome for local 
 4. Fill an untracked .env.local using .env.example. Verify the selected cloud model and quota in that project before live requests.
 5. Prepare the desktop browser model through a user gesture. Check actual availability and compare returned inferenceSource values with SDK constants.
 
+The first implemented slice is **cloud-only photo tagging**; step 5 is a later milestone. The temporary panel initializes Firebase/App Check only after the explicit send action. Nonempty environment fields establish configuration presence only, not validity, quota, App Check registration or successful inference. No provisioning or enforcement changes are made by the app.
+
+For localhost development, if needed, set `VITE_FIREBASE_APPCHECK_DEBUG=true` only in the private `.env.local` and restart the dev server. After the first send, privately register the token shown by the SDK in your own browser console: Firebase Console → App Check → Apps → app overflow menu → Manage debug tokens. Do not paste it into chat, screenshots, recordings or source. This app accepts a boolean debug flag, never a token string. Debug activation is removed from production app code; production uses reCAPTCHA Enterprise. Keep AI Logic enforcement enabled. See the [official debug-provider guide](https://firebase.google.com/docs/app-check/web/debug-provider).
+
 Use ONLY_ON_DEVICE for local-only requests. Cloud-permitted inference requires disclosure and consent for the exact selected payload. Photo capture is separate from permission to transmit a photo. Do not automatically upload photos, raw rating comments or personal notes.
 
 ## Runtime acceptance
