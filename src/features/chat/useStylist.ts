@@ -5,6 +5,7 @@ import { outfitErrorMessages } from '../../ai/outfitRecommendations.js';
 import { continueOutfitFollowup, pendingOutfitRequest } from '../../ai/outfitFollowup.js';
 import { reviewedTagsSchema, validateOutfitProposal, type Garment, type OutfitProposal, type OutfitRating, type OutfitRequest, type OutfitWeatherContext, type WearHistoryEntry, type WearRecord, type WardrobeRepositoryV1 } from '../../domain/index.js';
 import { preparePhoto } from '../wardrobe/preparePhoto.js';
+import { importWardrobeBackup, loadDemoWardrobe } from '../wardrobe/demoWardrobe.js';
 import { getRepositoryErrorMessage } from '../wardrobe/errorMessages.js';
 import { forecastTemperature, townLabel, type Town } from '../../weather/weather.js';
 import { autoLabel } from './autoLabel.js';
@@ -382,6 +383,53 @@ export function useStylist({ repository, agent, outfits, photos, weather }: Styl
     } catch { if (mounted.current) setError('Your data couldn’t be cleared. Please try again.'); return false; }
     finally { writing.current = false; if (mounted.current) setBusy(null); }
   }
+  async function loadDemo(): Promise<{ ok: boolean; message: string }> {
+    if (writing.current || busy) return { ok: false, message: 'Finish the current step first.' };
+    cancel(); writing.current = true; setBusy('Loading demo wardrobe…'); setError('');
+    try {
+      const result = await loadDemoWardrobe(repository, {
+        onProgress: (loaded, total) => {
+          if (mounted.current) setBusy(`Loading demo wardrobe (${loaded}/${total})…`);
+        },
+      });
+      if (!mounted.current) return { ok: false, message: '' };
+      if (!result.ok) { setError(result.error); return { ok: false, message: result.error }; }
+      clearOutfitRetry(); await refresh();
+      const { added, skipped, failed } = result.value;
+      const message = added > 0
+        ? `Added ${added} demo piece${added === 1 ? '' : 's'} to your wardrobe.${failed ? ` ${failed} could not be saved.` : ''}`
+        : `All ${skipped} demo pieces are already in your wardrobe.`;
+      if (added > 0) say(message);
+      return { ok: true, message };
+    } catch {
+      const message = 'Demo clothes couldn’t be loaded. Please try again.';
+      if (mounted.current) setError(message);
+      return { ok: false, message };
+    } finally { writing.current = false; if (mounted.current) setBusy(null); }
+  }
+  async function importBackup(file: File): Promise<{ ok: boolean; message: string }> {
+    if (writing.current || busy) return { ok: false, message: 'Finish the current step first.' };
+    cancel(); writing.current = true; setBusy('Importing wardrobe backup…'); setError('');
+    try {
+      const result = await importWardrobeBackup(repository, file);
+      if (!mounted.current) return { ok: false, message: '' };
+      if (!result.ok) { setError(result.error); return { ok: false, message: result.error }; }
+      clearOutfitRetry(); await refresh();
+      if (result.value.profileRestored) await profileSettings.reloadProfile();
+      const { added, skipped, failed } = result.value;
+      const message = added > 0
+        ? `Imported ${added} piece${added === 1 ? '' : 's'} from your backup.${skipped ? ` Skipped ${skipped} already saved.` : ''}${failed ? ` ${failed} could not be read.` : ''}`
+        : result.value.profileRestored
+          ? 'Profile restored. All backup pieces were already saved.'
+          : `No new pieces added (${skipped} already saved${failed ? `, ${failed} skipped` : ''}).`;
+      if (added > 0 || result.value.profileRestored) say(message);
+      return { ok: true, message };
+    } catch {
+      const message = 'That backup couldn’t be imported. Please check the file and try again.';
+      if (mounted.current) setError(message);
+      return { ok: false, message };
+    } finally { writing.current = false; if (mounted.current) setBusy(null); }
+  }
   function clearChat() { if (writing.current) return; cancel(); clearDraft(); ready.current = false; lastOutfit.current = undefined; agent.reset?.(); outfits.reset?.(); setMessages([]); setPendingLocation(null); setTownChoices([]); setSelectedGarmentId(null); setFeedbackWearId(null); }
   function stop() { const sentPhoto = busy === 'Looking at your photo…'; cancel(); if (sentPhoto) setError('Stopped. A photo already sent may still be processed by Google.'); }
 
@@ -390,5 +438,5 @@ export function useStylist({ repository, agent, outfits, photos, weather }: Styl
     messages, chatStorageError, busy, error, technicalError, confirmation, draft, forecast, pendingLocation, townChoices,
     wardrobeOpen, selectedGarmentId, lastSource, canSkipWeather, canRetryOutfit: !!outfitRetry, canRetryChat: !!chatRetry, retryOutfit, retryChat, canCancel: !writing.current, setWardrobeOpen, setSelectedGarmentId,
     setDraft, setConfirmation, dismissError: () => setError(''), send, cancel: stop, selectPhoto, analyzePhoto, manualPhoto, savePhoto, confirmChange,
-    propose, chooseTown, skipWeather, askTown, deleteAll, clearChat, clearPhoto: () => { cancel(); clearDraft(); }, refresh };
+    propose, chooseTown, skipWeather, askTown, deleteAll, loadDemo, importBackup, clearChat, clearPhoto: () => { cancel(); clearDraft(); }, refresh };
 }

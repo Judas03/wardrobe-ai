@@ -189,3 +189,4 @@
   .closet-results { gap: 6px; }
   .closet-filters button { font-size: 11px !important; padding-inline: 5px; gap: 4px; }
 }
+.closet-empty-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
