@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { InferenceSource } from 'firebase/ai';
 import { LIMITS } from './limits.js';
+import { personalProfileSchema } from './personalization.js';
 import type {
   Garment, GarmentRef, OutfitModelOutput, OutfitProposal, OutfitRating,
   OutfitRequest, PhotoInput, ReviewedGarmentInput, ReviewedTags, UserPreferences,
@@ -48,10 +49,21 @@ export const garmentRefSchema: z.ZodType<GarmentRef> = z.strictObject({
 });
 export const garmentRefsSchema = z.array(garmentRefSchema).min(1).max(LIMITS.outfitItems);
 export const outfitRequestSchema: z.ZodType<OutfitRequest> = z.strictObject({
+  requiredGarmentIds: z.array(idSchema).min(1).max(LIMITS.outfitItems).refine(ids => new Set(ids).size === ids.length).optional(),
+  time: z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/).optional(),
   occasion: z.string().trim().min(1).max(LIMITS.occasionChars),
   temperatureC: z.number().min(-60).max(60).optional(),
   dressCode: z.string().trim().min(1).max(LIMITS.occasionChars).optional(),
   preferences: z.string().trim().min(1).max(LIMITS.preferenceChars).optional(),
+  weather: z.strictObject({
+    town: z.string().trim().min(1).max(160), date: z.iso.date(),
+    timezone: z.string().min(1).max(80),
+    temperatureMinC: z.number().min(-90).max(65), temperatureMaxC: z.number().min(-90).max(65),
+    rainProbability: z.number().min(0).max(100), windKph: z.number().min(0).max(500),
+    summary: z.string().min(1).max(80), fetchedAt: timestampSchema, source: z.literal('OPEN_METEO'),
+    localTime: z.string().regex(/^(?:[01]\d|2[0-3]):00$/).optional(),
+    temperatureC: z.number().min(-90).max(65).optional(),
+  }).refine(value => value.temperatureMinC <= value.temperatureMaxC).optional(),
 });
 export const inferenceSourceSchema = z.enum([InferenceSource.ON_DEVICE, InferenceSource.IN_CLOUD]);
 export const outfitProposalSchema: z.ZodType<OutfitProposal> = z.strictObject({
@@ -85,6 +97,7 @@ export const preferencesSchema: z.ZodType<UserPreferences> = z.strictObject({
   schemaVersion: z.literal(1), id: z.literal('preferences'), revision: revisionSchema,
   aiMode: z.enum(['LOCAL_ONLY', 'CLOUD_PERMITTED']),
   stylePreferences: z.string().trim().max(LIMITS.preferenceChars), updatedAt: timestampSchema,
+  personalProfile: personalProfileSchema.optional(),
 });
 export const updateGarmentInputSchema = z.strictObject({
   id: idSchema, expectedRevision: revisionSchema,
@@ -105,6 +118,7 @@ export const savePreferencesInputSchema = z.strictObject({
   expectedRevision: revisionSchema.nullable(),
   aiMode: z.enum(['LOCAL_ONLY', 'CLOUD_PERMITTED']),
   stylePreferences: z.string().trim().max(LIMITS.preferenceChars),
+  personalProfile: personalProfileSchema.optional(),
 });
 const wearItemSchema = z.discriminatedUnion('deleted', [
   z.strictObject({ garmentId: idSchema, revision: revisionSchema, deleted: z.literal(true) }),

@@ -1,0 +1,130 @@
+/* Keep the starting screen quiet and let each view own its scrolling. */
+.stylist-main { position: relative; overflow: hidden; }
+.stylist-sidebar { overflow-y: auto; }
+.stylist-app .settings-nav { width: 100%; border-radius: 12px; text-align: left; }
+.stylist-app .sidebar-note, .stylist-app .sidebar-bottom p { font-size: 12px; }
+.stylist-app .icon-button { min-width: 44px; min-height: 44px; }
+.stylist-app summary { min-height: 44px; align-content: center; }
+.chat-scroll { overflow-x: hidden; overflow-y: auto; overflow-anchor: none; scrollbar-gutter: stable; }
+.chat-content { max-width: 800px; }
+.chat-content:has(.stylist-welcome) { min-height: 100%; display: flex; flex-direction: column; justify-content: center; }
+.stylist-welcome { min-height: 0; padding: 24px 0; text-align: center; }
+.stylist-welcome h1 { max-width: 100%; font-size: clamp(32px, 3.5vw, 44px); line-height: 1.2; text-wrap: balance; }
+.stylist-app .stylist-welcome > p { max-width: 38ch; font-size: 15px; margin: 14px 0 24px; line-height: 1.65; }
+.welcome-art { flex-shrink: 0; }
+.welcome-with-clothes { width: 250px; height: 150px; margin-bottom: 20px; }
+.welcome-piece .piece-placeholder { display: grid; }
+.starter-prompts { justify-content: center; }
+.stylist-app .starter-prompts button { min-height: 48px; padding: 12px 18px; font-size: 14px !important; }
+.welcome-guide-link { margin-top: 12px; }
+
+.composer-area { position: relative; padding: 12px 32px 18px; }
+.clothing-composer { max-width: 800px; }
+.chat-composer { max-width: none; display: flex; gap: 4px; padding: 6px; border-radius: 18px; background: var(--surface); }
+.chat-composer:focus-within { border-color: var(--plum); }
+.stylist-app .chat-composer textarea { flex: 1; width: 0; min-height: 44px; padding: 10px 4px; font-size: 16px; line-height: 1.5; }
+.chat-composer textarea::placeholder { font-size: 16px; }
+.stylist-app .chat-composer textarea:focus-visible { outline: none; }
+.stylist-app .composer-send { width: 44px; height: 44px; align-self: flex-end; }
+.stylist-app .composer-mention { width: 44px; height: 44px; }
+.stylist-app .jump-to-latest { position: absolute; left: 50%; bottom: calc(100% + 10px); transform: translateX(-50%); background: var(--surface); z-index: 3; white-space: nowrap; }
+.clothing-mentions [role=option] { min-height: 56px; }
+
+.closet-view { max-width: 1500px; width: 100%; min-height: 0; align-self: center; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; }
+/* Filters scroll with the clothes, with no overlay on top of image rows. */
+.closet-tools { position: static; top: auto; z-index: auto; }
+.closet-filters { display: flex; flex-wrap: wrap; gap: 6px; }
+.closet-filters button { min-height: 44px; }
+.closet-grid { grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); }
+.clothing-dot.wearing { background: #798fca; }
+.clothing-dot.unavailable { background: var(--muted); }
+.closet-tile:has(.clothing-dot.available) .closet-status { color: var(--sage-ink); }
+
+.chat-photo-card { scroll-margin-top: 12px; padding-top: 68px; }
+.photo-progress { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 0 44px 0 0; list-style: none; position: absolute; top: 18px; left: 20px; right: 10px; margin: 0; color: var(--muted); font-size: 12px; }
+.photo-progress li { display: inline-flex; align-items: center; gap: 6px; }
+.photo-progress li + li::before { content: '/'; color: var(--muted); margin-right: 6px; }
+.photo-progress [data-complete=true] { color: var(--sage-ink); }
+.photo-progress [aria-current=step] { color: var(--plum); font-weight: 600; }
+.chat-photo-copy { padding-top: 0; }
+.chat-photo-copy > p, .chat-photo-copy .photo-disclosure { font-size: 13px; line-height: 1.65; }
+.status-options button { min-height: 44px; font-size: 12px !important; }
+.photo-edit { padding-top: 6px; border-top: 1px solid var(--line); }
+.photo-edit label, .photo-edit summary { font-size: 13px; }
+.photo-save-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; border-top: 1px solid var(--line); padding-block: 12px; }
+.photo-save-actions > span { color: var(--muted); font-size: 12px; }
+.photo-save-actions .chat-error { flex-basis: 100%; margin-top: 0 !important; }
+.request-details { font-size: 12px; line-height: 1.7; }
+.request-details pre { font-size: 11px; }
+
+/* Avoid repainting a blurred wall of garment photos behind scrolling dialogs. */
+.stylist-settings::backdrop, .piece-dialog::backdrop, .welcome-guide::backdrop { background: #151b16b3; backdrop-filter: none; }
+.stylist-settings { scrollbar-gutter: stable; }
+.personalization-dialog .personalization { flex: 1 1 auto; }
+.personalization .profile-scroll { flex: 1 1 auto; scrollbar-gutter: stable; padding-bottom: 28px; }
+.stylist-app .profile-chips button { min-height: 44px; }
+.stylist-app .skin-tone-swatch { min-height: 44px; }
+.stylist-app .profile-fields input:not([type=radio]):not([type=range]) { font-size: 16px; }
+.stylist-app .outfit-more .soft-button { min-height: 44px; }
+
+@media (max-width: 700px) {
+  .stylist-topbar { min-height: 64px; padding-top: max(8px, env(safe-area-inset-top)); padding-bottom: 8px; }
+  .topbar-actions { gap: 2px; }
+  .topbar-actions .town-button { min-height: 44px; }
+  .stylist-app .new-chat-button { min-width: 44px; }
+  .chat-scroll { padding-inline: 20px; scrollbar-gutter: auto; }
+  .chat-content { padding-block: 12px; }
+  .stylist-welcome { padding: 16px 0; }
+  .welcome-with-clothes { height: 116px; margin-bottom: 12px; }
+  .welcome-piece { width: 76px; height: 105px; }
+  .stylist-welcome h1 { font-size: clamp(29px, 7.5vw, 36px); }
+  .stylist-app .stylist-welcome > p { font-size: 14px; margin: 12px 0 20px; }
+  .starter-prompts { display: grid; grid-template-columns: 1fr; width: 100%; max-width: 340px; gap: 8px; }
+  .stylist-app .starter-prompts button { justify-content: center; min-height: 48px; font-size: 14px !important; }
+  .composer-area { padding: 8px 12px 10px; }
+  .chat-composer { border-radius: 16px; }
+  .mobile-navigation { gap: 4px; padding: 6px 12px max(6px, env(safe-area-inset-bottom)); }
+  .mobile-navigation button { min-height: 52px; }
+  .closet-heading { flex-wrap: wrap; }
+  .closet-heading > div { flex: 1; min-width: 150px; }
+  .closet-search-row { grid-template-columns: minmax(0, 1fr) 112px; gap: 8px; }
+  .stylist-app .wardrobe-search input, .stylist-app .wardrobe-type select { font-size: 16px; }
+  .closet-filters { display: flex; flex-wrap: nowrap; overflow-x: auto; gap: 4px; }
+  .closet-filters button { min-height: 44px; padding: 8px 10px; font-size: 12px !important; }
+  .closet-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .closet-name { font-size: 14px; }
+  .closet-status { font-size: 12px; }
+  .chat-photo-card { grid-template-columns: minmax(0, 1fr); padding: 70px 16px 20px; gap: 16px; }
+  .chat-photo-preview { width: 100%; height: 180px; }
+  .photo-progress { left: 16px; right: 48px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; font-size: 11px; padding: 0; }
+  .photo-progress li { display: block; }
+  .photo-progress li + li::before, .photo-progress li:first-child svg { display: none; }
+  .chat-photo-copy h2 { font-size: 27px; }
+  .stylist-app .photo-edit input, .stylist-app .photo-edit select, .stylist-app .location-search input { font-size: 16px; }
+}
+@media (max-width: 370px) {
+  .town-button span { display: none; }
+  .topbar-actions .town-button { width: 44px; min-width: 44px; padding: 0; justify-content: center; }
+  .chat-scroll { padding-inline: 16px; }
+}
+@media (min-width: 701px) and (max-height: 650px) {
+  .stylist-sidebar { padding-block: 20px; }
+  .sidebar-swatch, .sidebar-bottom > p { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .stylist-app *, .stylist-app *::before, .stylist-app *::after { scroll-behavior: auto !important; animation: none !important; transition: none !important; }
+}
+
+/* A compact, legible native type filter with a consistently placed indicator. */
+.wardrobe-type { position: relative; display: block; }
+.stylist-app .wardrobe-type select { appearance: none; -webkit-appearance: none; padding: 10px 40px 10px 14px; color: var(--ink); background: var(--surface); border: 1px solid var(--line); cursor: pointer; }
+.wardrobe-type > svg { position: absolute; right: 13px; top: 50%; transform: translateY(-50%); pointer-events: none; color: var(--ink); }
+.wardrobe-type:focus-within { outline: 2px solid var(--plum); outline-offset: 2px; border-radius: 12px; }
+.stylist-app .wardrobe-type select:focus-visible { outline: none; }
+.chat-retention-note { margin: 0 auto 6px; max-width: 800px; color: var(--muted); font-size: 11px; text-align: center; line-height: 1.4; }
+.welcome-demo { margin-top: 12px; }
+.stylist-app .welcome-demo p { max-width: 38ch; margin: 0 auto; color: var(--muted); font-size: 12px; line-height: 1.5; }
+@media (max-width: 700px) { .closet-search-row { grid-template-columns: minmax(0, 1fr) minmax(125px, 38%); } .stylist-app .wardrobe-type select { padding-left: 10px; padding-right: 32px; } .wardrobe-type > svg { right: 9px; } }
+
+.closet-demo-links { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem; margin-top: 1.5rem; font-size: .8rem; }
+.closet-demo-links a, .welcome-demo a { color: inherit; text-underline-offset: 3px; font-size: .8rem; }

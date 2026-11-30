@@ -1,0 +1,964 @@
+{
+  "reviewedOn": "2026-11-30",
+  "items": [
+    {
+      "file": "white-cotton-tee.jpg",
+      "label": "White Cotton Crew-Neck Tee",
+      "tags": {
+        "category": "TOP",
+        "colors": [
+          "white"
+        ],
+        "pattern": "solid",
+        "styles": [
+          "casual",
+          "minimal"
+        ],
+        "occasionHints": [
+          "everyday",
+          "summer",
+          "beach"
+        ]
+      },
+      "source": {
+        "title": "T-shirt2.jpg",
+        "url": "https://commons.wikimedia.org/wiki/File:T-shirt2.jpg",
+        "author": "Elkagye",
+        "license": "Public domain",
+        "licenseUrl": "https://commons.wikimedia.org/wiki/Commons:Licensing"
+      },
+      "imageUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/0f/T-shirt2.jpg/500px-T-shirt2.jpg",
+      "width": 500,
+      "height": 375,
+      "sha256": "d8c7209573fad1bc29a51551869b21116502251f18ce37ebf76fe6e38188d14b",
+      "visualReview": "single-item-no-person",
+      "changes": "Resized without cropping, JPEG re-encoded, metadata removed."
+    },
+    {
+      "file": "white-linen-shirt.jpg",
+      "label": "UNIQLO White Linen Shirt",
+      "tags": {
+        "category": "TOP",
+        "colors": [
+          "white"
+        ],
+        "pattern": "solid",
+        "styles": [
+          "classic",
+          "smart-casual"
+        ],
+        "occasionHints": [
+          "summer",
+          "date",
+          "beach"
+        ]
+      },
+      "source": {
+        "title": "UNIQLO White Linen Shirt",
+        "url": "https://www.uniqlo.com/us/en/products/E455957-000/00?colorDisplayCode=00",
+        "author": "UNIQLO",
+        "license": "Retailer product photograph; rights retained by the rights holder",
+        "licenseUrl": "https://www.uniqlo.com/us/en/products/E455957-000/00?colorDisplayCode=00"
+      },
+      "imageUrl": "https://image.uniqlo.com/UQ/ST3/AsianCommon/imagesgoods/455957/item/goods_00_455957.jpg?width=900",
+      "width": 900,
+      "height": 900,
+      "sha256": "c9caa23b7f3a8276a8edd4556f571e2f8c52caed68212b2af1248ed3bd80ae28",
+      "visualReview": "single-item-no-person",
+      "changes": "Resized without cropping, JPEG re-encoded, metadata removed."
+    },
+    {
+      "file": "olive-linen-shirt.jpg",
+      "label": "UNIQLO Olive Linen Shirt",
+      "tags": {
+        "category": "TOP",
+        "colors": [
+          "olive"
+        ],
+        "pattern": "solid",
+        "styles": [
+          "casual",
+          "minimal"
+        ],
+        "occasionHints": [
+          "spring",
+          "brunch",
+          "travel"
+        ]
+      },
+      "source": {
+        "title": "UNIQLO Olive Linen Shirt",
+        "url": "https://www.uniqlo.com/us/en/products/E455957-000/00?colorDisplayCode=57",
+        "author": "UNIQLO",
+        "license": "Retailer product photograph; rights retained by the rights holder",
+        "licenseUrl": "https://www.uniqlo.com/us/en/products/E455957-000/00?colorDisplayCode=57"
+      },
+      "imageUrl": "https://image.uniqlo.com/UQ/ST3/AsianCommon/imagesgoods/455957/item/goods_57_455957.jpg?width=900",
+      "width": 900,
+      "height": 900,
+      "sha256": "9759239b8aa12c4419a05738cd4d0d52dabe357be36f75000777632f3fb4b47f",
+      "visualReview": "single-item-no-person",
+      "changes": "Resized without cropping, JPEG re-encoded, metadata removed."
+    },
+    {
+      "file": "blue-oxford-shirt.jpg",
+      "label": "UNIQLO Blue Oxford Shirt",
+      "tags": {
+        "category": "TOP",
+        "colors": [
+          "light blue"
+        ],
+        "pattern": "solid",
+        "styles": [
+          "classic",
+          "smart-casual"
+        ],
+        "occasionHints": [
+          "work",
+          "team dinner",
+          "date"
+        ]
+      },
+      "source": {
+        "title": "UNIQLO Blue Oxford Shirt",
+        "url": "https://www.uniqlo.com/us/en/products/E456630-000/00?colorDisplayCode=64",
+        "author": "UNIQLO",
+        "license": "Retailer product photograph; rights retained by the rights holder",
+        "licenseUrl": "https://www.uniqlo.com/us/en/products/E456630-000/00?colorDisplayCode=64"
+      },
+      "imageUrl": "https://image.uniqlo.com/UQ/ST3/AsianCommon/imagesgoods/456630/item/goods_64_456630.jpg?width=900",
+      "width": 900,
+      "height": 900,
+      "sha256": "6d5314a0bdc6013fc2eea10706d0ff304090fadc0d0f71d2d4c2cde170e95435",
+      "visualReview": "single-item-no-person",
+      "changes": "Resized without cropping, JPEG re-encoded, metadata removed."
+    },
+    {
+      "file": "navy-zip-polo.jpg",
+      "label": "UNIQLO Navy Quarter-Zip Polo",
+      "tags": {
+        "category": "TOP",
+        "colors": [
+          "navy"
+        ],
+        "pattern": "solid",
+        "styles": [
+          "smart-casual",
+          "classic"
+        ],
+        "occasionHints": [
+          "team dinner",
+          "date",
+          "weekend"
+        ]
+      },
+      "source": {
+        "title": "UNIQLO Navy Quarter-Zip Polo",
+        "url": "https://www.uniqlo.com/us/en/products/E482306-000/00?colorDisplayCode=69",
+        "author": "UNIQLO",
+        "license": "Retailer product photograph; rights retained by the rights holder",
+        "licenseUrl": "https://www.uniqlo.com/us/en/products/E482306-000/00?colorDisplayCode=69"
+      },
+      "imageUrl": "https://image.uniqlo.com/UQ/ST3/WesternCommon/imagesgoods/482306/item/goods_69_482306_3x4.jpg?width=800",
+      "width": 675,
+      "height": 900,
+      "sha256": "4a6f26e71955cb7a700d0a6695ec197ddabcad9a7ede501cbcdfee0065ec6a48",
+      "visualReview": "single-item-no-person",
+      "changes": "Resized without cropping, JPEG re-encoded, metadata removed."
+    },
+    {
+      "file": "black-dry-ex-tee.jpg",
+      "label": "UNIQLO Black DRY-EX Running Tee",
+      "tags": {
+        "category": "TOP",
+        "colors": [
+          "black"
+        ],
+        "pattern": "solid",
+        "styles": [
+          "athletic",
+          "sportswear"
+        ],
+        "occasionHints": [
+          "gym",
+          "running",
+          "hiking"
+        ]
+      },
+      "source": {
+        "title": "UNIQLO Black DRY-EX Running Tee",
+        "url": "https://www.uniqlo.com/us/en/products/E465191-000/00?colorDisplayCode=09",
+        "author": "UNIQLO",
+        "license": "Retailer product photograph; rights retained by the rights holder",
+        "licenseUrl": "https://www.uniqlo.com/us/en/products/E465191-000/00?colorDisplayCode=09"
+      },
+      "imageUrl": "https://image.uniqlo.com/UQ/ST3/WesternCommon/imagesgoods/465191/item/goods_09_465191_3x4.jpg?width=900",
+      "width": 675,
+      "height": 900,
+      "sha256": "e08afd47f5c6638d13529f5e93927f0c9b3e50adf0fd8ed7f835ce1e3dd56f55",
+      "visualReview": "single-item-no-person",
+      "changes": "Resized without cropping, JPEG re-encoded, metadata removed."
+    },
+    {
+      "file": "charcoal-turtleneck.jpg",
+      "label": "Charcoal Long-Sleeve Turtleneck",
+      "tags": {
+        "category": "TOP",
+        "colors": [
+          "charcoal"
+        ],
+        "pattern": "solid",
+        "styles": [
+          "minimal",
+          "classic"
+        ],
+        "occasionHints": [
+          "winter",
+          "date",
+          "work"
+        ]
+      },
+      "source": {
+        "title": "Grey Sweater 1 2019-11-16.jpg",
+        "url": "https://commons.wikimedia.org/wiki/File:Grey_Sweater_1_2019-11-16.jpg",
+        "author": "F  ASTILY",
+        "license": "CC BY-SA 4.0",
+        "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0"
+      },
+      "imageUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/b/b2/Grey_Sweater_1_2019-11-16.jpg/500px-Grey_Sweater_1_2019-11-16.jpg",
+      "width": 500,
+      "height": 375,
+      "sha256": "05e1e6b4c6a04eab591de22dd332586daf0f0738f5f082942af22a057bb06b1f",
+      "visualReview": "single-item-no-person",
+      "changes": "Resized without cropping, JPEG re-encoded, metadata removed."
+    },
+    {
+      "file": "cream-knit-polo.jpg",
+      "label": "UNIQLO Cream Knit Polo Sweater",
+      "tags": {
+        "category": "TOP",
+        "colors": [
+          "cream"
+        ],
+        "pattern": "solid",
+        "styles": [
+          "classic",
+          "smart-casual"
+        ],
+        "occasionHints": [
+          "autumn",
+          "date",
+          "team dinner"
+        ]
+      },
+      "source": {
+        "title": "UNIQLO Cream Knit Polo Sweater",
+        "url": "https://www.uniqlo.com/us/en/products/E485342-000/00?colorDisplayCode=01",
+        "author": "UNIQLO",
+        "license": "Retailer product photograph; rights retained by the rights holder",
+        "licenseUrl": "https://www.uniqlo.com/us/en/products/E485342-000/00?colorDisplayCode=01"
+      },
+      "imageUrl": "https://image.uniqlo.com/UQ/ST3/WesternCommon/imagesgoods/485342/item/goods_01_485342_3x4.jpg?width=800",
+      "width": 675,
+      "height": 900,
+      "sha256": "7953f4ecf1bdbdfbf298eca164d3c33d13db654f363f0fcf4bf12dba1ddf8bf6",
+      "visualReview": "single-item-no-person",
+      "changes": "Resized without cropping, JPEG re-encoded, metadata removed."
+    },
+    {
+      "file": "green-knit-polo.jpg",
+      "label": "UNIQLO Dark Green Knit Polo Sweater",
+      "tags": {
+        "category": "TOP",
+        "colors": [
+          "dark green"
+        ],
+        "pattern": "solid",
+        "styles": [
+          "knitwear",
+          "casual"
+        ],
+        "occasionHints": [
+          "winter",
+          "autumn",
+          "weekend"
+        ]
+      },
+      "source": {
+        "title": "UNIQLO Dark Green Knit Polo Sweater",
+        "url": "https://www.uniqlo.com/us/en/products/E485342-000/00?colorDisplayCode=58",
+        "author": "UNIQLO",
+        "license": "Retailer product photograph; rights retained by the rights holder",
+        "licenseUrl": "https://www.uniqlo.com/us/en/products/E485342-000/00?colorDisplayCode=58"
+      },
+      "imageUrl": "https://image.uniqlo.com/UQ/ST3/WesternCommon/imagesgoods/485342/item/goods_58_485342_3x4.jpg?width=900",
+      "width": 675,
+      "height": 900,
+      "sha256": "bd4d7e8a50c2f1bb5d848bb0c2ffcaaee9fd2d6dbbb6d094607bb1fe4a2ede79",
+      "visualReview": "single-item-no-person",
+      "changes": "Resized without cropping, JPEG re-encoded, metadata removed."
+    },
+    {
+      "file": "beige-chino-pants.jpg",
+      "label": "UNIQLO Beige Slim Chino Pants",
+      "tags": {
+        "category": "BOTTOM",
+        "colors": [
+          "beige"
+        ],
+        "pattern": "solid",
+        "styles": [
+          "classic",
+          "smart-casual"
+        ],
+        "occasionHints": [
+          "work",
+          "team dinner",
+          "date"
+        ]
+      },
+      "source": {
+        "title": "UNIQLO Beige Slim Chino Pants",
+        "url": "https://www.uniqlo.com/us/en/products/E473004-000/00?colorDisplayCode=32",
+        "author": "UNIQLO",
+        "license": "Retailer product photograph; rights retained by the rights holder",
+        "licenseUrl": "https://www.uniqlo.com/us/en/products/E473004-000/00?colorDisplayCode=32"
+      },
+      "imageUrl": "https://image.uniqlo.com/UQ/ST3/AsianCommon/imagesgoods/473004/item/goods_32_473004.jpg?width=900",
+      "width": 900,
+      "height": 900,
+      "sha256": "76047802274994eb7eba69268353c626155d40783a75468e1fcd9714cfeeda65",
+      "visualReview": "single-item-no-person",
+      "changes": "Resized without cropping, JPEG re-encoded, metadata removed."
+    },
+    {
+      "file": "black-chino-pants.jpg",
+      "label": "UNIQLO Black Slim Chino Pants",
+      "tags": {
+        "category": "BOTTOM",
+        "colors": [
+          "black"
+        ],
+        "pattern": "solid",
+        "styles": [
+          "classic",
+          "smart-casual"
+        ],
+        "occasionHints": [
+          "work",
+          "team dinner",
+          "winter"
+        ]
+      },
+      "source": {
+        "title": "UNIQLO Black Slim Chino Pants",
+        "url": "https://www.uniqlo.com/us/en/products/E473004-000/00?colorDisplayCode=09",
+        "author": "UNIQLO",
+        "license": "Retailer product photograph; rights retained by the rights holder",
+        "licenseUrl": "https://www.uniqlo.com/us/en/products/E473004-000/00?colorDisplayCode=09"
+      },
+      "imageUrl": "https://image.uniqlo.com/UQ/ST3/AsianCommon/imagesgoods/473004/item/goods_09_473004.jpg?width=900",
+      "width": 900,
+      "height": 900,
+      "sha256": "0dfa0f42aa564126f1ca6ec914c9a73365e1a3178e0ad3f162717b18064e5608",
+      "visualReview": "single-item-no-person",
+      "changes": "Resized without cropping, JPEG re-encoded, metadata removed."
+    },
+    {
+      "file": "blue-straight-jeans.jpg",
+      "label": "Blue Straight-Leg Jeans",
+      "tags": {
+        "category": "BOTTOM",
+        "colors": [
+          "blue"
+        ],
+        "pattern": "solid",
+        "styles": [
+          "casual",
+          "denim"
+        ],
+        "occasionHints": [
+          "everyday",
+          "autumn",
+          "date"
+        ]
+      },
+      "source": {
+        "title": "Jeans.jpg",
+        "url": "https://commons.wikimedia.org/wiki/File:Jeans.jpg",
+        "author": "uploaded by  Juanmak",
+        "license": "Public domain",
+        "licenseUrl": "https://commons.wikimedia.org/wiki/Commons:Licensing"
+      },
+      "imageUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/5a/Jeans.jpg/500px-Jeans.jpg",
+      "width": 500,
+      "height": 747,
+      "sha256": "e7bd73697f9139d9f240dc3301ae84284715a64a7765bee0a0e720d6d7314e8c",
+      "visualReview": "single-item-no-person",
+      "changes": "Resized without cropping, JPEG re-encoded, metadata removed."
+    },
+    {
+      "file": "olive-cargo-trousers.jpg",
+      "label": "Olive Cargo Hiking Trousers",
+      "tags": {
+        "category": "BOTTOM",
+        "colors": [
+          "olive"
+        ],
+        "pattern": "solid",
+        "styles": [
+          "outdoor",
+          "casual"
+        ],
+        "occasionHints": [
+          "hiking",
+          "spring",
+          "travel"
+        ]
+      },
+      "source": {
+        "title": "Cargo pants 001.jpg",
+        "url": "https://commons.wikimedia.org/wiki/File:Cargo_pants_001.jpg",
+        "author": "Ocdp",
+        "license": "CC0",
+        "licenseUrl": "http://creativecommons.org/publicdomain/zero/1.0/deed.en"
+      },
+      "imageUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/cd/Cargo_pants_001.jpg/500px-Cargo_pants_001.jpg",
+      "width": 500,
+      "height": 753,
+      "sha256": "53e3f9451288bdcb2002542ec05422bed146ff35409e32ab0542f759b215fa78",
+      "visualReview": "single-item-no-person",
+      "changes": "Resized without cropping, JPEG re-encoded, metadata removed."
+    },
+    {
+      "file": "black-running-shorts.jpg",
+      "label": "Black Athletic Running Shorts",
+      "tags": {
+        "category": "BOTTOM",
+        "colors": [
+          "black"
+        ],
+        "pattern": "solid",
+        "styles": [
+          "athletic",
+          "sportswear"
+        ],
+        "occasionHints": [
+          "gym",
+          "running",
+          "sport"
+        ]
+      },
+      "source": {
+        "title": "Pantaloneta.jpg",
+        "url": "https://commons.wikimedia.org/wiki/File:Pantaloneta.jpg",
+        "author": "Oscarin200",
+        "license": "CC BY-SA 4.0",
+        "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0"
+      },
+      "imageUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/c5/Pantaloneta.jpg/500px-Pantaloneta.jpg",
+      "width": 500,
+      "height": 375,
+      "sha256": "e4acec50499b713c8153cc27b941319dc089a4547f72c2b20d68ff9536ea18aa",
+      "visualReview": "single-item-no-person",
+      "changes": "Resized without cropping, JPEG re-encoded, metadata removed."
+    },
+    {
+      "file": "orange-hiking-shorts.jpg",
+      "label": "Forclaz Orange MT500 Hiking Shorts",
+      "tags": {
+        "category": "BOTTOM",
+        "colors": [
+          "orange",
+          "gray"
+        ],
+        "pattern": "solid",
+        "styles": [
+          "outdoor",
+          "casual"
+        ],
+        "occasionHints": [
+          "hiking",
+          "summer",
+          "travel"
+        ]
+      },
+      "source": {
+        "title": "Forclaz Men's MT500 Hiking Shorts",
+        "url": "https://www.decathlon.com/products/forclaz-mens-durable-backpacking-shorts-mt500-351375",
+        "author": "Decathlon",
+        "license": "Retailer product photograph; rights retained by the rights holder",
+        "licenseUrl": "https://www.decathlon.com/products/forclaz-mens-durable-backpacking-shorts-mt500-351375"
+      },
+      "imageUrl": "https://cdn.shopify.com/s/files/1/1330/6287/files/8916612-product_image-p2791061.jpg?v=1747079002",
+      "width": 900,
+      "height": 900,
+      "sha256": "72059fd2dc70115b18b9142eb4a71ba3f791374332cd103a062dfbe2d65848e1",
+      "visualReview": "single-item-no-person",
+      "changes": "Resized without cropping, JPEG re-encoded, metadata removed."
+    },
+    {
+      "file": "navy-airsense-blazer.jpg",
+      "label": "UNIQLO Navy AirSense Blazer",
+      "tags": {
+        "category": "LAYER",
+        "colors": [
+          "navy"
+        ],
+        "pattern": "solid",
+        "styles": [
+          "classic",
+          "smart-casual"
+        ],
+        "occasionHints": [
+          "business",
+          "team dinner",
+          "date"
+        ]
+      },
+      "source": {
+        "title": "UNIQLO Navy AirSense Blazer",
+        "url": "https://www.uniqlo.com/us/en/products/E448034-000/00?colorDisplayCode=69",
+        "author": "UNIQLO",
+        "license": "Retailer product photograph; rights retained by the rights holder",
+        "licenseUrl": "https://www.uniqlo.com/us/en/products/E448034-000/00?colorDisplayCode=69"
+      },
+      "imageUrl": "https://image.uniqlo.com/UQ/ST3/AsianCommon/imagesgoods/448034/item/goods_69_448034.jpg?width=900",
+      "width": 900,
+      "height": 900,
+      "sha256": "a31a14d316947eddcac3e9ec27d9053e0b8707bb03a25e98a614f4c316dbf5f4",
+      "visualReview": "single-item-no-person",
+      "changes": "Resized without cropping, JPEG re-encoded, metadata removed."
+    },
+    {
+      "file": "grey-merino-cardigan.jpg",
+      "label": "UNIQLO Grey Merino V-Neck Cardigan",
+      "tags": {
+        "category": "LAYER",
+        "colors": [
+          "gray"
+        ],
+        "pattern": "solid",
+        "styles": [
+          "classic",
+          "knitwear"
+        ],
+        "occasionHints": [
+          "spring",
+          "autumn",
+          "work"
+        ]
+      },
+      "source": {
+        "title": "UNIQLO Grey Merino V-Neck Cardigan",
+        "url": "https://www.uniqlo.com/us/en/products/E428859-000/00?colorDisplayCode=04",
+        "author": "UNIQLO",
+        "license": "Retailer product photograph; rights retained by the rights holder",
+        "licenseUrl": "https://www.uniqlo.com/us/en/products/E428859-000/00?colorDisplayCode=04"
+      },
+      "imageUrl": "https://image.uniqlo.com/UQ/ST3/AsianCommon/imagesgoods/428859/item/goods_04_428859.jpg?width=900",
+      "width": 900,
+      "height": 900,
+      "sha256": "19cdea796ea6f26f16146b466e49b31d36debc5082275368c4eff1f53d461ac2",
+      "visualReview": "single-item-no-person",
+      "changes": "Resized without cropping, JPEG re-encoded, metadata removed."
+    },
+    {
+      "file": "black-hooded-down-jacket.jpg",
+      "label": "Simond Black MT500 Hooded Down Jacket",
+      "tags": {
+        "category": "LAYER",
+        "colors": [
+          "black"
+        ],
+        "pattern": "solid",
+        "styles": [
+          "outdoor",
+          "winter layering"
+        ],
+        "occasionHints": [
+          "winter",
+          "hiking",
+          "travel"
+        ]
+      },
+      "source": {
+        "title": "Simond Men’s MT500 Hooded Down Puffer Jacket",
+        "url": "https://www.decathlon.com/products/forclaz-men-s-mt500-hooded-down-puffer-jacket-3",
+        "author": "Decathlon",
+        "license": "Retailer product photograph; rights retained by the rights holder",
+        "licenseUrl": "https://www.decathlon.com/products/forclaz-men-s-mt500-hooded-down-puffer-jacket-3"
+      },
+      "imageUrl": "https://cdn.shopify.com/s/files/1/1330/6287/files/default_73df018c-dea4-4689-aa77-81528fbb349d.jpg?v=1790095973",
+      "width": 900,
+      "height": 900,
+      "sha256": "c0fb0bcf53138ad66b28d07b7653307b701149f4bd26d191a3e0a123c6a4e636",
+      "visualReview": "single-item-no-person",
+      "changes": "Resized without cropping, JPEG re-encoded, metadata removed."
+    },
+    {
+      "file": "black-blocktech-parka.jpg",
+      "label": "UNIQLO Black BLOCKTECH Hooded Parka",
+      "tags": {
+        "category": "LAYER",
+        "colors": [
+          "black"
+        ],
+        "pattern": "solid",
+        "styles": [
+          "outdoor",
+          "minimal"
+        ],
+        "occasionHints": [
+          "rain",
+          "spring",
+          "hiking"
+        ]
+      },
+      "source": {
+        "title": "UNIQLO Black BLOCKTECH Hooded Parka",
+        "url": "https://www.uniqlo.com/us/en/products/E482211-000/00?colorDisplayCode=09",
+        "author": "UNIQLO",
+        "license": "Retailer product photograph; rights retained by the rights holder",
+        "licenseUrl": "https://www.uniqlo.com/us/en/products/E482211-000/00?colorDisplayCode=09"
+      },
+      "imageUrl": "https://image.uniqlo.com/UQ/ST3/WesternCommon/imagesgoods/482211/item/goods_09_482211_3x4.jpg?width=800",
+      "width": 675,
+      "height": 900,
+      "sha256": "3aa89d20857086530a5748f69874661f1c2c9a4f9d0ef85ebfda3881cc2b2386",
+      "visualReview": "single-item-no-person",
+      "changes": "Resized without cropping, JPEG re-encoded, metadata removed."
+    },
+    {
+      "file": "white-canvas-sneakers.jpg",
+      "label": "Converse White Jack Purcell Sneakers",
+      "tags": {
+        "category": "SHOES",
+        "colors": [
+          "white"
+        ],
+        "pattern": "solid",
+        "styles": [
+          "casual",
+          "minimal"
+        ],
+        "occasionHints": [
+          "everyday",
+          "date",
+          "travel"
+        ]
+      },
+      "source": {
+        "title": "Converse Jack Purcell sneakers on white canvas.jpg",
+        "url": "https://commons.wikimedia.org/wiki/File:Converse_Jack_Purcell_sneakers_on_white_canvas.jpg",
+        "author": "Mizael Contreras",
+        "license": "CC BY-SA 4.0",
+        "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0"
+      },
+      "imageUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/a6/Converse_Jack_Purcell_sneakers_on_white_canvas.jpg/500px-Converse_Jack_Purcell_sneakers_on_white_canvas.jpg",
+      "width": 500,
+      "height": 375,
+      "sha256": "19a4f2d9f50ca850993a042826af10821f87cdaf17cd011478670294270d31d2",
+      "visualReview": "single-item-no-person",
+      "changes": "Resized without cropping, JPEG re-encoded, metadata removed."
+    },
+    {
+      "file": "black-penny-loafers.jpg",
+      "label": "Black Leather Penny Loafers",
+      "tags": {
+        "category": "SHOES",
+        "colors": [
+          "black"
+        ],
+        "pattern": "solid",
+        "styles": [
+          "classic",
+          "smart-casual"
+        ],
+        "occasionHints": [
+          "work",
+          "team dinner",
+          "date"
+        ]
+      },
+      "source": {
+        "title": "Louis Vuitton Mens Loafers.jpg",
+        "url": "https://commons.wikimedia.org/wiki/File:Louis_Vuitton_Mens_Loafers.jpg",
+        "author": "Menswear Market",
+        "license": "CC BY 2.0",
+        "licenseUrl": "https://creativecommons.org/licenses/by/2.0"
+      },
+      "imageUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/42/Louis_Vuitton_Mens_Loafers.jpg/500px-Louis_Vuitton_Mens_Loafers.jpg",
+      "width": 500,
+      "height": 684,
+      "sha256": "e7d6f2e949e7d19a712c1958a8d3e3391dcedb6cb93d8c4045794b578d7f4f45",
+      "visualReview": "single-item-no-person",
+      "changes": "Resized without cropping, JPEG re-encoded, metadata removed."
+    },
+    {
+      "file": "brown-hiking-boots.jpg",
+      "label": "Brown Lace-Up Hiking Boots",
+      "tags": {
+        "category": "SHOES",
+        "colors": [
+          "brown"
+        ],
+        "pattern": "solid",
+        "styles": [
+          "outdoor",
+          "hiking"
+        ],
+        "occasionHints": [
+          "hiking",
+          "winter",
+          "autumn"
+        ]
+      },
+      "source": {
+        "title": "Hiking Boots (51079648778).jpg",
+        "url": "https://commons.wikimedia.org/wiki/File:Hiking_Boots_(51079648778).jpg",
+        "author": "ajay_suresh",
+        "license": "CC BY 2.0",
+        "licenseUrl": "https://creativecommons.org/licenses/by/2.0"
+      },
+      "imageUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/32/Hiking_Boots_%2851079648778%29.jpg/500px-Hiking_Boots_%2851079648778%29.jpg",
+      "width": 500,
+      "height": 375,
+      "sha256": "8a52573b1cf1dd3beb73c2420759bef009951ee6d0337e43f8093284e5ebaf0e",
+      "visualReview": "single-item-no-person",
+      "changes": "Resized without cropping, JPEG re-encoded, metadata removed."
+    },
+    {
+      "file": "blue-nike-running-shoes.jpg",
+      "label": "Nike Free Blue Running Shoes",
+      "tags": {
+        "category": "SHOES",
+        "colors": [
+          "blue",
+          "white"
+        ],
+        "pattern": "solid",
+        "styles": [
+          "athletic",
+          "sportswear"
+        ],
+        "occasionHints": [
+          "running",
+          "gym",
+          "sport"
+        ]
+      },
+      "source": {
+        "title": "Nike Free+ 3 running shoe.jpg",
+        "url": "https://commons.wikimedia.org/wiki/File:Nike_Free%2B_3_running_shoe.jpg",
+        "author": "Longshotter",
+        "license": "CC BY-SA 3.0",
+        "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0"
+      },
+      "imageUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/4a/Nike_Free%2B_3_running_shoe.jpg/500px-Nike_Free%2B_3_running_shoe.jpg",
+      "width": 500,
+      "height": 350,
+      "sha256": "a7195455317954659e6e2aa9b9382180fca16f20b2aeaea424892f6deb4c8963",
+      "visualReview": "single-item-no-person",
+      "changes": "Resized without cropping, JPEG re-encoded, metadata removed."
+    },
+    {
+      "file": "green-beach-flip-flops.jpg",
+      "label": "Havaianas Green Beach Flip-Flops",
+      "tags": {
+        "category": "SHOES",
+        "colors": [
+          "green"
+        ],
+        "pattern": "solid",
+        "styles": [
+          "casual",
+          "minimal"
+        ],
+        "occasionHints": [
+          "beach",
+          "summer",
+          "holiday"
+        ]
+      },
+      "source": {
+        "title": "Havaianas.jpg",
+        "url": "https://commons.wikimedia.org/wiki/File:Havaianas.jpg",
+        "author": "Muriel Gottrop",
+        "license": "Public domain",
+        "licenseUrl": "https://commons.wikimedia.org/wiki/Commons:Licensing"
+      },
+      "imageUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/9f/Havaianas.jpg/500px-Havaianas.jpg",
+      "width": 500,
+      "height": 375,
+      "sha256": "7fe80d622e91260cb4aad77eff667c11a5418753d206e7e62d5e9da9aa700f33",
+      "visualReview": "single-item-no-person",
+      "changes": "Resized without cropping, JPEG re-encoded, metadata removed."
+    },
+    {
+      "file": "slate-baseball-cap.jpg",
+      "label": "Slate Grey Baseball Cap",
+      "tags": {
+        "category": "ACCESSORY",
+        "colors": [
+          "gray"
+        ],
+        "pattern": "solid",
+        "styles": [
+          "casual",
+          "athletic"
+        ],
+        "occasionHints": [
+          "summer",
+          "sport",
+          "hiking"
+        ]
+      },
+      "source": {
+        "title": "Baseball cap.jpg",
+        "url": "https://commons.wikimedia.org/wiki/File:Baseball_cap.jpg",
+        "author": "TexasRebel",
+        "license": "Public domain",
+        "licenseUrl": "https://commons.wikimedia.org/wiki/Commons:Licensing"
+      },
+      "imageUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/eb/Baseball_cap.jpg/500px-Baseball_cap.jpg",
+      "width": 500,
+      "height": 327,
+      "sha256": "714b7397f7d912a27e6a762c4d2eff5892be070d04540ef7053982678eb2c739",
+      "visualReview": "single-item-no-person",
+      "changes": "Resized without cropping, JPEG re-encoded, metadata removed."
+    },
+    {
+      "file": "black-running-beanie.jpg",
+      "label": "Kiprun Black Seamless Running Beanie",
+      "tags": {
+        "category": "ACCESSORY",
+        "colors": [
+          "black"
+        ],
+        "pattern": "solid",
+        "styles": [
+          "athletic",
+          "outdoor"
+        ],
+        "occasionHints": [
+          "winter",
+          "running",
+          "hiking"
+        ]
+      },
+      "source": {
+        "title": "Kiprun Seamless Running Beanie",
+        "url": "https://www.decathlon.com/products/kiprun-unisex-seamless-running-hat-black-157211-fw25",
+        "author": "Decathlon",
+        "license": "Retailer product photograph; rights retained by the rights holder",
+        "licenseUrl": "https://www.decathlon.com/products/kiprun-unisex-seamless-running-hat-black-157211-fw25"
+      },
+      "imageUrl": "https://cdn.shopify.com/s/files/1/1330/6287/files/8368935-product_image-p2698482.jpg?v=1755553493",
+      "width": 900,
+      "height": 900,
+      "sha256": "e30203fe4b706d6f7b9f2956f8eea317a2fac33f28c2c0942bb8926555ed1c48",
+      "visualReview": "single-item-no-person",
+      "changes": "Resized without cropping, JPEG re-encoded, metadata removed."
+    },
+    {
+      "file": "black-sunglasses.jpg",
+      "label": "Black Cat-Eye Sunglasses",
+      "tags": {
+        "category": "ACCESSORY",
+        "colors": [
+          "black"
+        ],
+        "pattern": "solid",
+        "styles": [
+          "classic",
+          "casual"
+        ],
+        "occasionHints": [
+          "summer",
+          "beach",
+          "date"
+        ]
+      },
+      "source": {
+        "title": "Black sun glasses.jpg",
+        "url": "https://commons.wikimedia.org/wiki/File:Black_sun_glasses.jpg",
+        "author": "Gausanchennai",
+        "license": "CC BY-SA 4.0",
+        "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0"
+      },
+      "imageUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/ad/Black_sun_glasses.jpg/500px-Black_sun_glasses.jpg",
+      "width": 500,
+      "height": 375,
+      "sha256": "2d990c97162625e062bda455bd5cbe67205ed47dfd19cbda98acde285d08d846",
+      "visualReview": "single-item-no-person",
+      "changes": "Resized without cropping, JPEG re-encoded, metadata removed."
+    },
+    {
+      "file": "teal-rolltop-backpack.jpg",
+      "label": "Quechua Teal NH Escape Rolltop Backpack",
+      "tags": {
+        "category": "ACCESSORY",
+        "colors": [
+          "teal"
+        ],
+        "pattern": "solid",
+        "styles": [
+          "outdoor",
+          "casual"
+        ],
+        "occasionHints": [
+          "hiking",
+          "travel",
+          "everyday"
+        ]
+      },
+      "source": {
+        "title": "Quechua NH Escape 500 Rolltop 23 L Backpack",
+        "url": "https://www.decathlon.com/products/hiking-backpack-23-l-escape-500-rolltop-green",
+        "author": "Decathlon",
+        "license": "Retailer product photograph; rights retained by the rights holder",
+        "licenseUrl": "https://www.decathlon.com/products/hiking-backpack-23-l-escape-500-rolltop-green"
+      },
+      "imageUrl": "https://cdn.shopify.com/s/files/1/1330/6287/files/default_8a770ecf-ba1d-4e60-b5b5-5a1b45914b6c.jpg?v=1794674170",
+      "width": 900,
+      "height": 900,
+      "sha256": "52f405f917affa8970ba2be9b6ba8bc0930c82ac2c7338a407c12ad47c109544",
+      "visualReview": "single-item-no-person",
+      "changes": "Resized without cropping, JPEG re-encoded, metadata removed."
+    },
+    {
+      "file": "black-running-gloves.jpg",
+      "label": "Kiprun Black Convertible Running Gloves",
+      "tags": {
+        "category": "ACCESSORY",
+        "colors": [
+          "black"
+        ],
+        "pattern": "solid",
+        "styles": [
+          "athletic",
+          "outdoor"
+        ],
+        "occasionHints": [
+          "winter",
+          "running",
+          "hiking"
+        ]
+      },
+      "source": {
+        "title": "Kiprun Adult Evolutiv V2 Convertable Running Gloves with Mittens",
+        "url": "https://www.decathlon.com/products/evolutive-gloves-with-additional-mitten-cover-black-340804-fw25",
+        "author": "Decathlon",
+        "license": "Retailer product photograph; rights retained by the rights holder",
+        "licenseUrl": "https://www.decathlon.com/products/evolutive-gloves-with-additional-mitten-cover-black-340804-fw25"
+      },
+      "imageUrl": "https://cdn.shopify.com/s/files/1/1330/6287/files/8759614-product_image-p2698477.jpg?v=1755549598",
+      "width": 900,
+      "height": 900,
+      "sha256": "cc5b91d1346887abefeca4fee5dc5f37094547fc9664dab956d83df8ca3bf19b",
+      "visualReview": "single-item-no-person",
+      "changes": "Resized without cropping, JPEG re-encoded, metadata removed."
+    }
+  ]
+}
