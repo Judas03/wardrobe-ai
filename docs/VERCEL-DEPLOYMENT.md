@@ -16,7 +16,7 @@ development OIDC token during linking.
 
 This deployment includes the current uncommitted local changes. Nothing was
 committed or pushed, and Git auto-deployment is not connected. The native CLI
-upload manifest was checked: 129 approved build inputs, no environment files,
+upload manifest was checked: 130 approved build inputs, no environment files,
 internal folders or test harnesses. Directory allowlist exceptions omit trailing
 slashes so the native Vercel CLI includes their contents.
 
@@ -29,12 +29,20 @@ cloud inference and fresh local-model inference remain unverified.
 Cloud fallback diagnostic on 30 November: the deployed bundle uses
 `https://content-firebaseappcheck.googleapis.com` for App Check, while the
 deployed `connect-src` policy only allowed `firebaseappcheck.googleapis.com`.
-The local `vercel.json` now allows the SDK’s exact additional hostname. The
+The corrected `vercel.json` allows the SDK’s exact additional hostname. The
 dependency-based security test checks the installed SDK endpoint, and
 `node scripts/check-app-check-csp-browser.mjs` reproduces the old policy block
-and verifies the correction using an intercepted synthetic request. This fix
-requires redeployment; it does not verify provider registration, quota or live
-cloud inference.
+and verifies the correction using an intercepted synthetic request.
+
+The fix and safe cloud diagnostics were deployed with explicit owner approval
+on 30 November 2026 at 22:43 Bangkok time. Production deployment
+`dpl_Dcw6EF59dS7Nq4Et17qUrKrRUAtK` is READY and serves the existing public app.
+Live HTTP checks confirm the exact App Check hostname is allowed and the new
+diagnostics are bundled. A disposable hosted Chrome check passed demo import,
+confirmed edit/reload, offline restoration, privacy-page access and mobile layout
+without uncaught JS or CSP errors. No cloud generation or personal photos were
+sent. Provider registration, quotas and live cloud inference remain unverified.
+Close all existing app tabs and reopen the public URL to accept the PWA update.
 
 The Vercel CLI is installed globally and authenticated. The global Vercel plugin
 is installed. Codex's shared MCP entry points to `https://mcp.vercel.com`, and its
