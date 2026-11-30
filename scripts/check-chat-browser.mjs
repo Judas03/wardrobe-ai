@@ -101,6 +101,15 @@ try {
   await delay(100); assert(!await b.evaluate(`!!document.querySelector('.chat-photo-card')`));
   checks.push('Cancelled/replaced photo analysis cannot recreate a discarded review');
 
+  await choosePhoto(); await b.click('Analyze photo'); await b.until('chatQA.photoRequests.length===3');
+  await b.evaluate(`chatQA.photoRequests[2].resolve({ok:false,error:{code:'NOT_CONFIGURED'}})`);
+  await b.until(`document.querySelector('.chat-error')?.textContent.includes('Cloud photo analysis isn’t set up correctly')`);
+  await b.click('Add without AI');
+  await b.until(`document.querySelector('.photo-edit')?.open && document.querySelector('.photo-edit input').checkVisibility()`);
+  assert.equal(await b.evaluate('chatQA.photoRequests.length'), 3);
+  await b.click('Discard photo');
+  checks.push('A cloud setup error offers manual entry, with editable details open and no further cloud request');
+
   await b.click('Wardrobe');
   await b.until(`document.querySelectorAll('.closet-tile').length===3`);
   await b.until(`document.querySelectorAll('.closet-image img').length===3 && [...document.querySelectorAll('.closet-image img')].every(i=>i.naturalWidth>0)`);

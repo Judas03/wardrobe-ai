@@ -55,7 +55,7 @@ export function ClothingComposer({ value, onChange, onSubmit, onAttach, busy, ga
     </div>}
     <form className="chat-composer" onSubmit={event => { event.preventDefault(); submit(); }}>
       <button className="composer-attach icon-button" type="button" aria-label="Add a photo" onClick={onAttach} disabled={busy}><Icon name="plus" size={23} /></button>
-      <textarea ref={textareaRef} aria-label="Message your stylist" rows={1} maxLength={1000} value={value} placeholder="Ask your stylist…"
+      <textarea ref={textareaRef} aria-label="Message your stylist" rows={1} maxLength={1000} value={value} placeholder="Ask your stylist or type @"
         aria-autocomplete="list" aria-controls={query ? 'clothing-mentions' : undefined} aria-expanded={!!query}
         aria-activedescendant={query && matches.length ? `clothing-mention-${activeIndex}` : undefined}
         onChange={event => { onChange(event.target.value); setCaret(event.target.selectionStart); setDismissed(false); setIndex(0); }}
@@ -67,7 +67,7 @@ export function ClothingComposer({ value, onChange, onSubmit, onAttach, busy, ga
           if (query && matches.length && (event.key === 'Enter' || event.key === 'Tab') && !event.shiftKey) { event.preventDefault(); choose(matches[activeIndex]); return; }
           if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); submit(); }
         }} />
-      <button className="composer-mention icon-button" type="button" aria-label="Mention a piece" title="Choose a piece from your wardrobe" onClick={mentionPiece} disabled={busy || !garments.length}><Icon name="hanger" size={20} /></button>
+      <button className="composer-mention icon-button" type="button" aria-label="Mention a piece" title={garments.length ? "Choose a piece from your wardrobe" : "Add clothes to use @ mentions"} onClick={mentionPiece} disabled={busy}><Icon name="hanger" size={20} /></button>
       <button className="composer-send icon-button" aria-label="Send message" disabled={busy || !value.trim()}><Icon name="send" size={20} /></button>
     </form>
   </div>;

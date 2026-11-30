@@ -155,8 +155,9 @@ try {
   assert.equal(saved.tagOrigin, 'AI_ASSISTED_REVIEW');
   assert.equal(saved.availability, 'LAUNDRY');
   assert.deepEqual(saved.tags, { category: 'TOP', colors: ['blue', 'white'], pattern: 'striped', styles: ['smart casual'], occasionHints: ['office'] });
+  await evaluate('globalThis.wardrobeQaBeforeReload=true');
   await send('Page.reload');
-  await until(`document.querySelector('.garment-title-row h3')?.textContent==='Synthetic reviewed shirt' && document.querySelector('.garment-thumb')?.naturalWidth===1600`);
+  await until(`!globalThis.wardrobeQaBeforeReload && !!window.wardrobeQA && document.querySelector('.garment-title-row h3')?.textContent==='Synthetic reviewed shirt' && document.querySelector('.garment-thumb')?.naturalWidth===1600`);
   assert.deepEqual(await evaluate('(await wardrobeQA.repository.listGarments()).value[0]'), saved);
   checks.push('Controlled analyze → edit all tags → explicit availability/approval → committed IndexedDB save → reload restores exact record and decoded photo');
   checks.push('Quota failure leaves no record or success notification; committed save calls onWardrobeChanged');
