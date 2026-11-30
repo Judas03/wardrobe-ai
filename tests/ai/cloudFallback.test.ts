@@ -86,7 +86,8 @@ it('distinguishes failed attestation from invalid model output without exposing 
   expect(f.generate).not.toHaveBeenCalled();
 });
 it('does not send approved text when the shared cloud budget is exhausted', async () => {
-  vi.stubGlobal('localStorage', { getItem: () => JSON.stringify({ cloud: Array(6).fill(Date.now()) }), setItem: vi.fn() });
+  const previousRequests = Array(6).fill(Date.now() - 1_000);
+  vi.stubGlobal('localStorage', { getItem: () => JSON.stringify({ cloud: previousRequests }), setItem: vi.fn() });
   const review = vi.fn(async () => true);
   await expect(createReviewedCloudClient({}, review).generate(request, {})).rejects.toThrow('Too many requests');
   expect(review).toHaveBeenCalledTimes(1); expect(f.generate).not.toHaveBeenCalled();

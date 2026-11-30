@@ -14,8 +14,7 @@ Firebase build settings. Debug mode and paid personal previews are disabled in
 production. Local development values were retained; the CLI added an ignored
 development OIDC token during linking.
 
-This deployment includes the current uncommitted local changes. Nothing was
-committed or pushed, and Git auto-deployment is not connected. The native CLI
+Git auto-deployment is not connected. The native CLI
 upload manifest was checked: 130 approved build inputs, no environment files,
 internal folders or test harnesses. Directory allowlist exceptions omit trailing
 slashes so the native Vercel CLI includes their contents.
@@ -43,14 +42,6 @@ confirmed edit/reload, offline restoration, privacy-page access and mobile layou
 without uncaught JS or CSP errors. No cloud generation or personal photos were
 sent. Provider registration, quotas and live cloud inference remain unverified.
 Close all existing app tabs and reopen the public URL to accept the PWA update.
-
-The Vercel CLI is installed globally and authenticated. The global Vercel plugin
-is installed. Codex's shared MCP entry points to `https://mcp.vercel.com`, and its
-browser OAuth login succeeded. This existing chat cannot load the newly added
-server's tools; after restarting Codex or starting a new session, verify
-`search_vercel_documentation` and authenticated `list_teams` as required by
-[Vercel's setup guide](https://vercel.com/get-started.md). The other MCP entries
-were preserved. Tool-level MCP verification is still pending.
 
 ## Deploy this version
 

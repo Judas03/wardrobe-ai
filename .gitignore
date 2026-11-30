@@ -43,6 +43,8 @@ exports/
 *.tsbuildinfo
 playwright-report/
 test-results/
+output/
+demo-outfit-photos.zip
 
 # Internal notes and local-only material
 docs/internal/

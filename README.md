@@ -4,7 +4,7 @@ A local-first wardrobe assistant for the Firebase #BuildHybridAI 2026 hackathon.
 
 Chat about what to wear, add a clothing photo, or ask to move a piece into the laundry. The assistant suggests clothing names and shows a small confirmation before saving or changing your wardrobe. The interface uses soft colors, a visual wardrobe and a single chat composer; technical details live in Settings.
 
-Photo analysis uses Firebase AI Logic's cloud model only after **Analyze photo**. Chat planning and outfit reasoning use **on-device-only** Firebase AI Logic, with actual SDK source checks and strict output validation. Town weather uses Open-Meteo after the user supplies a place; no device-location permission is requested. Wardrobe photos and records stay in IndexedDB by default.
+Photo analysis uses Firebase AI Logic's cloud model only after **Analyze photo**. Chat planning and outfit reasoning try on-device Firebase AI Logic first, with SDK source checks and strict output validation. If local inference fails, optional cloud help requires review and approval for each request. Town weather uses Open-Meteo after the user supplies a place; no device-location permission is requested. Wardrobe photos and records stay in IndexedDB by default.
 
 Live demo: [wardrobe-ai-cyan.vercel.app](https://wardrobe-ai-cyan.vercel.app).
 The current local version was deployed on 30 November 2026; Git auto-deployment
@@ -27,7 +27,7 @@ Open http://127.0.0.1:5173 in supported desktop Chrome. First chat use may downl
 
 Use the **hanger button** beside the message field, or type `@`, to select a saved clothing photo by name, category or color. Then ask, for example, `Put @"Black trousers" in the laundry` or `Rename @"Blue shirt" to Weekend shirt`. The picker binds the exact piece; changes still need confirmation. Short answers such as “just use what's available” continue an open outfit question, including common spelling mistakes.
 
-The starting screen keeps two main actions: **Dress me for today** and **Add a new piece**, with **How it works** for guidance. The compact composer uses **+** for a photo and the hanger to choose saved clothes. The town button opens weather settings without AI. Wardrobe filters scroll with the clothes instead of covering image rows. When reading older messages, **Jump to latest** returns to the newest reply. AI outfit chat requires supported desktop Chrome; phone layout support does not enable mobile on-device inference.
+The starting screen keeps two main actions: **Dress me for today** and **Add a new piece**, with **How it works** for guidance. The compact composer uses **+** for a photo and the hanger to choose saved clothes. The town button opens weather settings without AI. Wardrobe filters scroll with the clothes instead of covering image rows. When reading older messages, **Jump to latest** returns to the newest reply. On-device outfit chat requires supported desktop Chrome; phone layout support does not enable mobile on-device inference.
 
 
 Choose **Wear this** on a suggestion, or say “I’ll wear the first outfit.” Review and confirm to mark those pieces as wearing. The active outfit stays visible across New chat and reload. Say “I’m done wearing this” or tap **Done wearing**, choose Ready to wear/Needs washing for every piece, then **Finish wearing**. Optional 1–5 feedback is saved locally and supplied as bounded context for future suggestions. **Wardrobe → Recently worn** shows the last six finished outfits and lets you review or update feedback.
