@@ -521,6 +521,7 @@ function buildRepository(db: WardrobeDatabase, faultHooks?: StorageFaultHooks): 
               revision: 1,
               aiMode: data.aiMode,
               stylePreferences: data.stylePreferences,
+              ...(data.personalProfile ? { personalProfile: data.personalProfile } : {}),
               updatedAt: now,
             };
             await db.preferences.add(created);
@@ -535,6 +536,7 @@ function buildRepository(db: WardrobeDatabase, faultHooks?: StorageFaultHooks): 
             revision: existing.revision + 1,
             aiMode: data.aiMode,
             stylePreferences: data.stylePreferences,
+            ...(data.personalProfile ? { personalProfile: data.personalProfile } : {}),
             updatedAt: now,
           };
           await db.preferences.put(updated);

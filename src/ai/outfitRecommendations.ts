@@ -3,24 +3,30 @@ import {
   LIMITS, garmentSchema, outfitModelOutputSchema, outfitRequestSchema, readInferenceSource,
   validateOutfitProposal, type Garment, type OutfitInferenceSnapshot, type OutfitProposal,
   type OutfitRequest, type Result, type WardrobeRepositoryV1,
+  personalProfileSchema, weightedProfile, type PersonalProfile,
 } from '../domain/index.js';
 import { outfitPrompt } from './outfitProtocol.js';
 import { createOutfitSelection } from './outfitSelection.js';
+import { practicalCandidates, groundedOutfitReason, outfitRequirements, meetsOutfitRequirements, outfitRequirementMessage } from './outfitQuality.js';
 import { preferredBottoms } from './garmentDetails.js';
+import { personalMatchScore } from './personalization.js';
 
 export type OutfitErrorCode = 'NOT_CONFIGURED' | 'NOT_READY' | 'DEVICE_UNAVAILABLE' | 'INVALID_INPUT'
   | 'STORAGE_UNAVAILABLE' | 'NO_OUTFIT' | 'INVALID_RESPONSE' | 'UNVERIFIED_SOURCE'
-  | 'STALE_WARDROBE' | 'CANCELLED' | 'TIMEOUT' | 'INFERENCE_FAILED';
+  | 'UNSUITABLE_CONTEXT' | 'NO_SUITABLE_SHOES' | 'STALE_WARDROBE' | 'STALE_PROFILE' | 'CANCELLED' | 'TIMEOUT' | 'INFERENCE_FAILED';
 export const outfitErrorMessages: Record<OutfitErrorCode, string> = {
   NOT_CONFIGURED: 'Firebase configuration is incomplete. Check the private .env.local and restart the preview.',
   NOT_READY: 'Prepare the browser model before asking for an outfit.',
   DEVICE_UNAVAILABLE: 'This browser could not prepare the local model. Use supported desktop Chrome, check model availability and free storage, then try again while online.',
   INVALID_INPUT: 'Enter an occasion, with temperature between −60 and 60 °C if included. Keep preferences under 600 characters.',
   STORAGE_UNAVAILABLE: 'Could not read the local wardrobe. Reload and try again.',
+  UNSUITABLE_CONTEXT: 'The available pieces do not meet the occasion or weather requirements.',
+  NO_SUITABLE_SHOES: 'The available footwear is not suitable for this activity. Add or mark a suitable pair ready to wear, or change the activity.',
   NO_OUTFIT: 'Add a reviewed, available top and bottom, or a one-piece, before asking for an outfit.',
   INVALID_RESPONSE: 'The model returned an invalid outfit. Nothing was accepted. Try again or refine the occasion.',
   UNVERIFIED_SOURCE: 'The SDK did not verify on-device inference. No suggestion was accepted.',
   STALE_WARDROBE: 'Your wardrobe changed while choosing outfits. Generate new suggestions from the current clothes.',
+  STALE_PROFILE: 'Your profile changed while choosing outfits. Ask again to use your current preferences.',
   CANCELLED: 'Suggestions cleared. Any local calculation already started may still finish; its result will be ignored.',
   TIMEOUT: 'The local model took too long. Its result will be ignored. Prepare it again or try a smaller wardrobe.',
   INFERENCE_FAILED: 'The local model could not complete this request. Try a simpler occasion or prepare the model again.',
@@ -71,21 +77,45 @@ export async function bounded<T>(signal: AbortSignal, timeout: number, work: (ch
   finally { active = false; clearTimeout(timer); signal.removeEventListener('abort', stop); }
 }
 
-// The repository's stable order gives a deterministic bounded subset. Ensure a
-// basic outfit is present even if 24 older accessories precede the first bottom.
-export function selectOutfitGarments(garments: readonly Garment[]): readonly Garment[] {
-  const available = garments.filter(garment => garment.availability === 'AVAILABLE');
-  const onePiece = available.find(item => item.tags.category === 'ONE_PIECE');
-  const top = available.find(item => item.tags.category === 'TOP');
-  const bottom = available.find(item => item.tags.category === 'BOTTOM');
-  const anchors = onePiece ? [onePiece] : top && bottom ? [top, bottom] : [];
-  if (!anchors.length) throw new OutfitError('NO_OUTFIT');
-  const selected = new Set(anchors.map(item => item.id));
-  const shoes = available.find(item => item.tags.category === 'SHOES');
-  if (shoes) selected.add(shoes.id);
-  for (const item of available) {
-    if (selected.size >= LIMITS.inferenceGarments) break;
-    selected.add(item.id);
+// Scan metadata from the whole wardrobe; only a balanced, relevant shortlist
+// enters the local model. Photos never enter this selection or text prompt.
+export function selectOutfitGarments(garments: readonly Garment[], request?: OutfitRequest, profile?: PersonalProfile): readonly Garment[] {
+  const available = practicalCandidates(garments.filter(garment => garment.availability === 'AVAILABLE'), request);
+  const intent = [request?.occasion, request?.preferences, request?.dressCode].filter(Boolean).join(' ').toLowerCase();
+  const words = new Set(intent.match(/[a-z]{3,}/g) ?? []);
+  const groups = [
+    ['gym', 'workout', 'exercise', 'fitness', 'athletic', 'sport', 'sportswear', 'sporty', 'running', 'training'],
+    ['beach', 'summer', 'hot', 'shorts', 'tank', 'sandals', 'swim', 'swimwear'],
+    ['winter', 'cold', 'warm', 'coat', 'sweater', 'knit', 'thermal', 'boots', 'layer'],
+    ['formal', 'business', 'office', 'suit', 'tailored', 'dressy'],
+    ['casual', 'relaxed', 'tee', 'jeans', 'denim', 'sneakers'],
+  ];
+  const related = new Set(groups.filter(group => group.some(word => words.has(word))).flat());
+  const score = (item: Garment) => {
+    const description = [item.label, ...item.tags.colors, ...item.tags.styles, ...item.tags.occasionHints, item.tags.pattern ?? ''].join(' ').toLowerCase();
+    const tokens = new Set(description.match(/[a-z]{3,}/g) ?? []);
+    let value = 0;
+    for (const word of tokens) value += words.has(word) ? 8 : related.has(word) ? 2 : 0;
+    // A named piece should remain visible even late in a large wardrobe.
+    if (intent.includes(item.label.toLowerCase())) value += 20;
+    return value + personalMatchScore([item], profile);
+  };
+  const ranked = available.map((item, index) => ({ item, index, score: score(item) }))
+    .sort((a, b) => b.score - a.score || a.index - b.index).map(entry => entry.item);
+  const onePiece = ranked.find(item => item.tags.category === 'ONE_PIECE');
+  const top = ranked.find(item => item.tags.category === 'TOP');
+  const bottom = ranked.find(item => item.tags.category === 'BOTTOM');
+  if (!onePiece && !(top && bottom)) throw new OutfitError('NO_OUTFIT');
+  const selected = new Set<string>();
+  const categories = ['TOP', 'BOTTOM', 'ONE_PIECE', 'SHOES', 'LAYER', 'ACCESSORY', 'OTHER'];
+  const buckets = categories.map(category => ranked.filter(item => item.tags.category === category));
+  // Reserve room for alternatives in every category instead of letting a large
+  // run of accessories crowd out tops, bottoms or shoes.
+  for (let index = 0; index < LIMITS.inferenceGarments && selected.size < Math.min(available.length, LIMITS.inferenceGarments); index++) {
+    for (const bucket of buckets) {
+      if (selected.size >= LIMITS.inferenceGarments) break;
+      if (bucket[index]) selected.add(bucket[index].id);
+    }
   }
   return available.filter(item => selected.has(item.id));
 }
@@ -128,13 +158,30 @@ export function createOutfitService(getClient: () => OutfitClient,
           if (!read.ok) throw new OutfitError('STORAGE_UNAVAILABLE');
           // Validate before projecting onto the small, explicit prompt allowlist.
           const garments = read.value.map(item => garmentSchema.parse(item));
-          const selected = selectOutfitGarments(garments);
+          const preferences = await repository.getPreferences();
+          check();
+          if (!preferences.ok) throw new OutfitError('STORAGE_UNAVAILABLE');
+          const savedProfile = preferences.value?.personalProfile;
+          const parsedProfile = savedProfile === undefined ? undefined : personalProfileSchema.safeParse(savedProfile);
+          if (parsedProfile && !parsedProfile.success) throw new OutfitError('INVALID_INPUT');
+          const profile = parsedProfile?.data;
+          const rules = outfitRequirements(parsed.data);
+          const available = garments.filter(item => item.availability === 'AVAILABLE');
+          const eligible = practicalCandidates(available, parsed.data);
+          const complete = eligible.some(item => item.tags.category === 'ONE_PIECE') || (eligible.some(item => item.tags.category === 'TOP') && eligible.some(item => item.tags.category === 'BOTTOM'));
+          if (rules.weatherConflict || ((rules.needsLayer || rules.business) && (!complete || (rules.needsLayer && !eligible.some(item => item.tags.category === 'LAYER')) || !eligible.some(item => item.tags.category === 'SHOES')))) {
+            return { ok: false, error: { code: 'UNSUITABLE_CONTEXT' as const, message: outfitRequirementMessage(parsed.data) } };
+          }
+          const selected = selectOutfitGarments(garments, parsed.data, profile);
+          if (garments.some(item => item.availability === 'AVAILABLE' && item.tags.category === 'SHOES') && !selected.some(item => item.tags.category === 'SHOES')) throw new OutfitError('NO_SUITABLE_SHOES');
           const history = await repository.listWearHistory();
           check();
           if (!history.ok) throw new OutfitError('STORAGE_UNAVAILABLE');
           const selectedIds = new Set(selected.map(item => item.id));
           const relevant = history.value.filter(entry => entry.wear.items.every(item => !item.deleted && selectedIds.has(item.garmentId)));
+          const personalization = weightedProfile(profile);
           const snapshot: OutfitInferenceSnapshot = {
+            ...(personalization ? { personalization } : {}),
             request: parsed.data,
             availableGarments: selected.map(({ id, revision, label, tags }) => ({
               id, revision, label, tags: { category: tags.category, colors: [...tags.colors],
@@ -174,15 +221,17 @@ export function createOutfitService(getClient: () => OutfitClient,
               const top = selected.find(item => outfit.garmentIds.includes(item.id) && item.tags.category === 'TOP');
               const bottom = selected.find(item => outfit.garmentIds.includes(item.id) && item.tags.category === 'BOTTOM');
               if (top && bottom && !preferredBottoms(top, selected.filter(item => item.tags.category === 'BOTTOM'), parsed.data).some(item => item.id === bottom.id)) throw new OutfitError('INVALID_RESPONSE');
+              if (!meetsOutfitRequirements(selected.filter(item => outfit.garmentIds.includes(item.id)), parsed.data)) throw new OutfitError('INVALID_RESPONSE');
               const items = outfit.garmentIds.map(garmentId => {
                 const original = snapshot.availableGarments.find(item => item.id === garmentId);
                 if (!original) throw new OutfitError('INVALID_RESPONSE');
                 return { garmentId, revision: original.revision };
               });
               const proposal: OutfitProposal = { schemaVersion: 1, id: crypto.randomUUID(), requestId,
-                createdAt, request: snapshot.request, items, reason: outfit.reason, inferenceSource: source.value };
+                createdAt, request: snapshot.request, items, reason: groundedOutfitReason(outfit.reason, selected.filter(item => outfit.garmentIds.includes(item.id)), parsed.data), inferenceSource: source.value };
               if (!validateOutfitProposal(proposal, selected).ok) throw new OutfitError('INVALID_RESPONSE');
-              proposals.push(proposal);
+              const key = proposal.items.map(item => item.garmentId).sort().join('|');
+              if (!proposals.some(existing => existing.items.map(item => item.garmentId).sort().join('|') === key)) proposals.push(proposal);
             }
           }
           const current = await repository.listGarments();
@@ -194,8 +243,14 @@ export function createOutfitService(getClient: () => OutfitClient,
             && item.revision === original.revision && item.availability === 'AVAILABLE'))) {
             throw new OutfitError('STALE_WARDROBE');
           }
+          const currentPreferences = await repository.getPreferences();
+          check();
+          if (!currentPreferences.ok) throw new OutfitError('STORAGE_UNAVAILABLE');
+          if (JSON.stringify(currentPreferences.value?.personalProfile) !== JSON.stringify(savedProfile)) throw new OutfitError('STALE_PROFILE');
           return { ok: true, value: {
-            output: output.data.kind === 'CLARIFICATION' ? output.data : { kind: 'OUTFITS', proposals },
+            output: output.data.kind === 'CLARIFICATION' ? output.data : { kind: 'OUTFITS', proposals: profile && !parsed.data.preferences && !parsed.data.dressCode
+              ? proposals.sort((a, b) => personalMatchScore(selected.filter(item => b.items.some(ref => ref.garmentId === item.id)), profile)
+                - personalMatchScore(selected.filter(item => a.items.some(ref => ref.garmentId === item.id)), profile)) : proposals },
             garments: snapshot.availableGarments, considered: selected.length,
             totalAvailable: garments.filter(item => item.availability === 'AVAILABLE').length,
             inferenceSource: InferenceSource.ON_DEVICE,

@@ -1,6 +1,6 @@
 # Wardrobe AI shared contract v1.0.0
 
-Contract version 1.0.0 defines shared data structures, repository behavior and component interfaces. Persisted records use schemaVersion: 1 independently of the source contract version. The cloud photo-tagging adapter and IndexedDB repository implement the existing interfaces under src/ai/ and src/storage/. The first on-device outfit suggestion service uses the existing request/output/proposal schemas and validators; see [outfit recommendations](OUTFIT-RECOMMENDATIONS.md). These implementation notes do not change the shared contract.
+Contract version 1.0.0 defines shared data structures, repository behavior and component interfaces. Persisted records use schemaVersion: 1 independently of the source contract version. The cloud photo-tagging adapter and IndexedDB repository implement the existing interfaces under src/ai/ and src/storage/. The first on-device outfit suggestion service uses the existing request/output/proposal schemas and validators; see [outfit recommendations](OUTFIT-RECOMMENDATIONS.md). The optional profile extension to the source contract is documented below.
 
 ## Authoritative exports
 
@@ -15,6 +15,8 @@ Import shared types, limits, Zod schemas and pure validators from src/domain/ind
 createWardrobeRepository() opens Dexie and resolves a typed Result with repository and close(), or an error. Default database: wardrobe-ai-v1; tests use isolated database names. Storage has no Firebase calls. WardrobeScreen receives an injected PhotoTaggingService. onWardrobeChanged() fires after a committed mutation, never after a failed save. Before inference or confirmation, reread the repository; cached component state is not authoritative across tabs.
 
 ## Data and input rules
+
+Personalization adds optional `UserPreferences.personalProfile` and an optional matching `savePreferences` input, validated by `personalProfileSchema`. Existing records and callers remain compatible; omitting the field on update preserves it, while saving an empty profile clears its values. `OutfitInferenceSnapshot.personalization` contains only active weighted styling context and excludes nickname. This is an additive source-contract extension; persisted `schemaVersion: 1` and IndexedDB indexes are unchanged. See [personalization](PERSONALIZATION.md).
 
 The chat/weather follow-up adds optional `PhotoTaggingResult.suggestedLabel` (reviewed name, at most 80 characters) and optional `OutfitRequest.weather` (validated, attributed town forecast with date/timezone/retrieval time). Existing repository methods and IndexedDB schema remain unchanged. The shared request schema validates the new forecast envelope; `temperatureC` remains user-entered. See [chat details](CHAT-EXPERIENCE.md).
 

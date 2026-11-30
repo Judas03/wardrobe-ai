@@ -5,6 +5,7 @@ import { createWardrobeRepository } from '../../src/storage/index.js';
 import { createWardrobeRepositoryWithHooks } from '../../src/storage/repository.js';
 import { mapStorageError } from '../../src/storage/errors.js';
 import { ids, proposal, reviewedInput } from '../contracts/fixtures.js';
+import { emptyPersonalProfile } from '../../src/domain/index.js';
 
 function unwrap<T>(result: { ok: true; value: T } | { ok: false; error: { code: string } }): T {
   if (!result.ok) throw new Error(`Unexpected repository error: ${result.error.code}`);
@@ -184,6 +185,26 @@ describe('WardrobeRepository edge cases and invariants', () => {
     );
     expect(updated.revision).toBe(2);
     expect(updated.aiMode).toBe('CLOUD_PERMITTED');
+  });
+
+  it('persists, exports, clears and validates personal profiles while retaining legacy preferences', async () => {
+    const legacy = unwrap(await repository.savePreferences({ expectedRevision: null, aiMode: 'LOCAL_ONLY', stylePreferences: 'Minimalist' }));
+    expect(legacy.personalProfile).toBeUndefined();
+    const personalProfile = { ...emptyPersonalProfile(), nickname: 'Sky', heightCm: 170, weightKg: 65,
+      skinTone: 'medium' as const, favoriteColors: ['blue'], favoriteStyles: ['minimal'] };
+    const saved = unwrap(await repository.savePreferences({ expectedRevision: 1, aiMode: 'LOCAL_ONLY', stylePreferences: 'Minimalist', personalProfile }));
+    handle.close(); handle = unwrap(await createWardrobeRepository({ databaseName })); repository = handle.repository;
+    expect(unwrap(await repository.getPreferences())?.personalProfile).toEqual(personalProfile);
+    const exported = JSON.parse(await unwrap(await repository.exportLocalData()).text());
+    expect(exported.preferences.personalProfile).toEqual(personalProfile);
+    expect(await repository.savePreferences({ expectedRevision: 2, aiMode: 'LOCAL_ONLY', stylePreferences: '',
+      personalProfile: { ...personalProfile, weightKg: -1 } })).toMatchObject({ ok: false, error: { code: 'INVALID_INPUT' } });
+    const retained = unwrap(await repository.savePreferences({ expectedRevision: saved.revision, aiMode: 'LOCAL_ONLY', stylePreferences: 'Classic' }));
+    expect(retained.personalProfile).toEqual(personalProfile);
+    const cleared = unwrap(await repository.savePreferences({ expectedRevision: retained.revision, aiMode: 'LOCAL_ONLY', stylePreferences: '', personalProfile: emptyPersonalProfile() }));
+    expect(cleared.personalProfile).toEqual(emptyPersonalProfile());
+    unwrap(await repository.deleteAllLocalData());
+    expect(unwrap(await repository.getPreferences())).toBeNull();
   });
 
   it('normalizes blank rating comments to null and validates finishWear error precedence', async () => {

@@ -74,7 +74,7 @@ export function OutfitPanel({ repository, service, wardrobeVersion }: {
         <p className="muted">Choose from the clothes you own and have marked Available.</p></div>
       <span className="pill">On-device only</span>
     </div>
-    <p className="small-text muted">Your occasion, reviewed clothing tags and limited wear history stay in the browser for outfit reasoning.
+    <p className="small-text muted">Your occasion, saved profile influences, reviewed clothing tags and limited wear history stay in the browser for outfit reasoning.
       Photos are excluded. Preparing the model may download browser files; prepare it online before trying offline.</p>
     <div className="form-actions">
       <button type="button" className="btn btn-secondary" disabled={phase !== null} onClick={() => { void prepare(); }}>

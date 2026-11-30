@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { continueOutfitFollowup, pendingOutfitRequest } from '../../src/ai/outfitFollowup.js';
 const request = { occasion: 'Casual lunch', preferences: 'Keep it casual', time: '17:00' };
-it.each(['no', 'No.', 'no preference', 'anything', 'you choose', "I don't mind", 'use what I have'])('continues the actual pending outfit for %s', answer => {
+it.each(['no', 'No.', 'no preference', 'anything', 'you choose', "I don't mind", 'use what I have', "just use what's avaliable", "just use what's available", 'use whatever is available'])('continues the actual pending outfit for %s', answer => {
   const result = continueOutfitFollowup(answer, request);
   expect(result).toMatchObject({ occasion: 'Casual lunch', time: '17:00' });
   expect(result?.preferences).toContain('Keep it casual'); expect(result?.preferences).toContain('No additional clothing preferences');
@@ -40,4 +40,9 @@ it.each(['my pants are dirty now', 'what is the weather?', 'choose an outfit for
 });
 it('clears the goal when an actual outfit is returned', () => {
   expect(pendingOutfitRequest([{ role: 'assistant', text: 'Which pants?', outfitFollowup: request }, { role: 'assistant', text: 'Here is an outfit.', outfits: { output: { kind: 'OUTFITS' } } }])).toBe(null);
+});
+it('keeps words inside a selected clothing name out of intent matching', () => {
+  const mentions = [{token:'@"Clean shirt"',garmentId:'22222222-2222-4222-8222-222222222222'}];
+  expect(continueOutfitFollowup('use @"Clean shirt"', request, mentions)?.occasion).toBe('Casual lunch');
+  expect(continueOutfitFollowup('my shirt is dirty?', request)).toBeNull();
 });

@@ -127,7 +127,7 @@ try {
   assert(await b.evaluate(`!!document.querySelector('.chat-error')&&!document.querySelector('.skip-weather')&&!document.body.innerText.includes('simpler request')`));
   await b.click('Try again');await b.until('chatQA.outfits.length===2');
   assert.equal(await b.evaluate('chatQA.plans.length'),1);
-  await resolve('outfits',1,{kind:'OUTFITS',outfits:[{top:'G1',bottom:'G2',layer:'G3',reason:'A complete casual outfit for the evening.'}]});
+  await resolve('outfits',1,{kind:'OUTFITS',outfits:[{top:'G1',bottom:'G2',reason:'A complete casual outfit for the evening.'}]});
   await b.until(`!!document.querySelector('.chat-outfit-card')&&!document.querySelector('.chat-working')`);
   assert(await b.evaluate(`[...document.querySelectorAll('.forecast-card')].at(-1).innerText.includes('17:00')`));
   await b.screenshot('.local/chat-browser/issue-evening.png');

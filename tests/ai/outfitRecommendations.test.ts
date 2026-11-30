@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { InferenceSource } from 'firebase/ai';
 import { createOutfitService, selectOutfitGarments, type OutfitClient } from '../../src/ai/outfitRecommendations.js';
-import type { Garment, WardrobeRepositoryV1, WearHistoryEntry } from '../../src/domain/index.js';
+import { emptyPersonalProfile, type Garment, type WardrobeRepositoryV1, type WearHistoryEntry } from '../../src/domain/index.js';
 import { garment, ids, activeWear } from '../contracts/fixtures.js';
 
 const top = () => garment(ids.top, 'TOP');
@@ -16,7 +16,7 @@ function setup() {
   let records: readonly Garment[] = [top(), bottom()];
   const list = vi.fn(async () => ({ ok: true as const, value: records }));
   const history = vi.fn(async () => ({ ok: true as const, value: [] as WearHistoryEntry[] }));
-  const repository = { listGarments: list, listWearHistory: history } as unknown as WardrobeRepositoryV1;
+  const repository = { listGarments: list, listWearHistory: history, getPreferences: vi.fn(async () => ({ ok: true, value: null })) } as unknown as WardrobeRepositoryV1;
   const generate = vi.fn<OutfitClient['generate']>(async () => ({ response: { inferenceSource: InferenceSource.ON_DEVICE,
     text: () => JSON.stringify(valid()) } }));
   const prepare = vi.fn<OutfitClient['prepare']>(async () => {});
@@ -30,6 +30,47 @@ function setup() {
 }
 
 describe('on-device outfit inference with controlled transports', () => {
+  it('uses the saved weighted profile and ranks valid alternatives without retaining body data in proposals', async () => {
+    const t = setup();
+    const blue = top(); blue.tags = { ...blue.tags, colors: ['blue'] };
+    const red = garment(ids.dress, 'TOP'); red.tags = { ...red.tags, colors: ['red'] };
+    t.replace([red, bottom(), blue]);
+    const personalProfile = { ...emptyPersonalProfile(), nickname: 'PRIVATE_NICKNAME', gender: 'Non-binary', heightCm: 170,
+      weightKg: 65, skinTone: 'tan' as const, favoriteColors: ['blue'], favoriteStyles: ['casual'] };
+    t.repository.getPreferences = vi.fn<WardrobeRepositoryV1['getPreferences']>(async () => ({ ok: true, value: { schemaVersion: 1, id: 'preferences', revision: 1,
+      aiMode: 'LOCAL_ONLY', stylePreferences: '', personalProfile, updatedAt: new Date().toISOString() } }));
+    t.generate.mockResolvedValue({ response: { inferenceSource: 'on_device', text: () => JSON.stringify({ kind: 'OUTFITS', outfits: [
+      { garmentIds: [ids.dress, ids.bottom], reason: 'Red alternative.' },
+      { garmentIds: [ids.top, ids.bottom], reason: 'Blue alternative.' },
+    ] }) } });
+    await t.ready();
+    const result = await t.run();
+    expect(result).toMatchObject({ ok: true, value: { output: { kind: 'OUTFITS', proposals: [{ reason: 'Blue alternative.' }, { reason: 'Red alternative.' }] } } });
+    const text = (t.generate.mock.calls[0][0].contents[0].parts[0] as { text: string }).text;
+    const data = JSON.parse(text.split('\n\n').at(-1)!);
+    expect(Object.keys(data.personalization)).toHaveLength(6);
+    expect(data.personalization.height).toMatchObject({ value: 170, unit: 'cm', importance: .05 });
+    expect(text).not.toContain('PRIVATE_NICKNAME');
+    expect(JSON.stringify(result)).not.toContain('heightCm');
+    expect(JSON.stringify(result)).not.toContain('weightKg');
+    const explicit = await t.run({ request: { occasion: 'Dinner', preferences: 'red first' } });
+    expect(explicit).toMatchObject({ ok: true, value: { output: { proposals: [{ reason: 'Red alternative.' }, { reason: 'Blue alternative.' }] } } });
+  });
+  it('stops before inference if saved preferences cannot be read', async () => {
+    const t = setup(); t.repository.getPreferences = vi.fn<WardrobeRepositoryV1['getPreferences']>(async () => ({ ok: false, error: { code: 'STORAGE_UNAVAILABLE' } }));
+    await t.ready(); expect(await t.run()).toMatchObject({ ok: false, error: { code: 'STORAGE_UNAVAILABLE' } });
+    expect(t.generate).not.toHaveBeenCalled();
+  });
+  it('rejects a late outfit if the saved profile changed during inference', async () => {
+    const t = setup();
+    const preferences = { schemaVersion: 1 as const, id: 'preferences' as const, revision: 1,
+      aiMode: 'LOCAL_ONLY' as const, stylePreferences: '', personalProfile: { ...emptyPersonalProfile(), favoriteColors: ['blue'] }, updatedAt: new Date().toISOString() };
+    t.repository.getPreferences = vi.fn<WardrobeRepositoryV1['getPreferences']>()
+      .mockResolvedValueOnce({ ok: true, value: preferences })
+      .mockResolvedValueOnce({ ok: true, value: { ...preferences, revision: 2, personalProfile: emptyPersonalProfile() } });
+    await t.ready();
+    expect(await t.run()).toMatchObject({ ok: false, error: { code: 'STALE_PROFILE' } });
+  });
   it('is lazy and needs explicit preparation before any model request', async () => {
     const t = setup();
     expect(t.factory).not.toHaveBeenCalled();
@@ -231,4 +272,37 @@ describe('on-device outfit inference with controlled transports', () => {
     expect(result).toMatchObject({ ok: false, error: { code: 'INFERENCE_FAILED' } });
     expect(JSON.stringify(result)).not.toContain('PRIVATE_MODEL_OR_PROVIDER_TEXT');
   });
+});
+
+it('enforces the three-suggestion cap and collapses repeated combinations',async()=>{
+  const t=setup();await t.ready();
+  t.generate.mockResolvedValue({response:{inferenceSource:'on_device',text:()=>JSON.stringify({kind:'OUTFITS',outfits:Array.from({length:4},()=>valid().outfits[0])})}});
+  expect(await t.run()).toMatchObject({ok:false,error:{code:'INVALID_RESPONSE'}});
+  t.generate.mockResolvedValue({response:{inferenceSource:'on_device',text:()=>JSON.stringify({kind:'OUTFITS',outfits:Array.from({length:3},()=>valid().outfits[0])})}});
+  const result=await t.run();expect(result.ok && result.value.output.kind==='OUTFITS' && result.value.output.proposals.length).toBe(1);
+});
+it('explains unsuitable gym footwear before inference instead of suggesting flip-flops',async()=>{
+  const t=setup();await t.ready();t.replace([top(),bottom(),{...garment(crypto.randomUUID(),'SHOES'),label:'Black and grey flip flops'}]);
+  expect(await t.run({request:{occasion:'Gym workout'}})).toMatchObject({ok:false,error:{code:'NO_SUITABLE_SHOES'}});
+  expect(t.generate).not.toHaveBeenCalled();
+});
+
+it('rejects a cold-weather outfit without the required owned layer, including legacy UUID responses',async()=>{
+  const t=setup(); const jacket=garment(crypto.randomUUID(),'LAYER'),shoes=garment(crypto.randomUUID(),'SHOES');
+  t.replace([top(),bottom(),shoes,jacket]); await t.ready();
+  const request={occasion:'Tomorrow',temperatureC:7};
+  t.generate.mockResolvedValue({response:{inferenceSource:'on_device',text:()=>JSON.stringify({kind:'OUTFITS',outfits:[{garmentIds:[ids.top,ids.bottom,shoes.id],reason:'Comfy'}]})}});
+  expect(await t.run({request,allowClarification:false})).toMatchObject({ok:false,error:{code:'INVALID_RESPONSE'}});
+  t.generate.mockResolvedValue({response:{inferenceSource:'on_device',text:()=>JSON.stringify({kind:'OUTFITS',outfits:[{garmentIds:[ids.top,ids.bottom,shoes.id,jacket.id],reason:'Layered separates.'}]})}});
+  const result=await t.run({request,allowClarification:false});
+  expect(result).toMatchObject({ok:true,value:{output:{kind:'OUTFITS',proposals:[{reason:expect.stringContaining('7°C')}]}}});
+});
+it.each([
+  {occasion:'Winter outfit',temperatureC:29},
+  {occasion:'Tomorrow',temperatureC:7},
+  {occasion:'Dinner with my business partner'},
+])('reports a context or wardrobe gap before inference instead of fabricating suitability: %j',async request=>{
+  const t=setup();t.replace([{...top(),label:'White T-shirt'},{...bottom(),label:'Grey shorts'}]);await t.ready();
+  expect(await t.run({request,allowClarification:false})).toMatchObject({ok:false,error:{code:'UNSUITABLE_CONTEXT'}});
+  expect(t.generate).not.toHaveBeenCalled();
 });

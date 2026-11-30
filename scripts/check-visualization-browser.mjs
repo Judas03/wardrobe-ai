@@ -45,7 +45,7 @@ try {
   assert.equal(await b.evaluate('chatQA.plans.length+chatQA.outfits.length+chatQA.tryOnRequests.length'),0);
   await b.until(`document.querySelectorAll('.outfit-photo-strip img').length===2&&[...document.querySelectorAll('.outfit-photo-strip img')].every(img=>img.naturalWidth>0)`);
   const baseUrls=await b.evaluate('chatQA.liveObjectUrls.size');
-  await b.click('Show styling guide'); await b.until(`document.querySelector('.outfit-visualization')?.open`);
+  await b.evaluate(`document.querySelectorAll('.outfit-more').forEach(panel=>panel.open=true)`); await b.click('Show styling guide'); await b.until(`document.querySelector('.outfit-visualization')?.open`);
   assert.equal(await b.evaluate('chatQA.stylingRequests.length'),0);
   await b.click('Show how to wear it'); await b.until('chatQA.stylingRequests.length===1');
   await resolve('stylingRequests',0,{steps:[{garmentId:top.id,choice:'FRONT_TUCK'},{garmentId:top.id,choice:'ROLL_SLEEVES'},{garmentId:bottom.id,choice:'CHECK_MOVEMENT'}]});
@@ -66,7 +66,7 @@ try {
   await close(); await b.until(`chatQA.liveObjectUrls.size===${baseUrls}`);
   await outfit(0,[top.id,bottom.id]);
   checks.push('Selection/review initialize no cloud client; unavailable config stays disabled; file-picker focus preserves review; close revokes temporary URLs');
-  await b.evaluate('chatQA.enableTryOn(true)'); await b.click('Preview on me'); await choosePerson();
+  await b.evaluate('chatQA.enableTryOn(true)'); await b.evaluate(`document.querySelectorAll('.outfit-more').forEach(panel=>panel.open=true)`); await b.click('Preview on me'); await choosePerson();
   const reviewed=await b.evaluate(`(async()=>Promise.all([...document.querySelectorAll('.try-on-photos img')].map(async img=>btoa(String.fromCharCode(...new Uint8Array(await (await fetch(img.src)).arrayBuffer()))))))()`);
   await generate(0); await b.evaluate(`document.querySelector('.try-on-review .primary').click()`); assert.equal(await b.evaluate('chatQA.tryOnRequests.length'),1);
   assert.deepEqual(await b.evaluate(`chatQA.tryOnRequests[0].request.contents[0].parts.slice(1).map(p=>p.inlineData.data)`),reviewed);
@@ -104,12 +104,12 @@ try {
   assert(!await b.evaluate(`!!document.querySelector('.outfit-visualization')`)); await b.until(`chatQA.liveObjectUrls.size===${baseUrls}`);
   const after=JSON.parse(await b.evaluate('(await chatQA.repository.exportLocalData()).value.text()'));
   for (const field of ['garments','photos','wearHistory','preferences']) assert.deepEqual(after[field],before[field]);
-  await b.click('Preview on me'); assert(!await b.evaluate(`!!document.querySelector('.try-on-review')||!!document.querySelector('.try-on-result')`));
+  await b.evaluate(`document.querySelectorAll('.outfit-more').forEach(panel=>panel.open=true)`); await b.click('Preview on me'); assert(!await b.evaluate(`!!document.querySelector('.try-on-review')||!!document.querySelector('.try-on-result')`));
   await b.send('Input.dispatchKeyEvent',{type:'keyDown',key:'Escape',code:'Escape',windowsVirtualKeyCode:27,nativeVirtualKeyCode:27}); await b.send('Input.dispatchKeyEvent',{type:'keyUp',key:'Escape',code:'Escape',windowsVirtualKeyCode:27,nativeVirtualKeyCode:27});
   await b.until(`!document.querySelector('.outfit-visualization')`);
   checks.push('320px/390px reviews fit; discard/close revoke URLs and cancel work; Escape closes modal; reopen is empty; wardrobe export is unchanged');
   await outfit(1,[top.id,bottom.id]);
-  await b.click('Preview on me'); await choosePerson();
+  await b.evaluate(`document.querySelectorAll('.outfit-more').forEach(panel=>panel.open=true)`); await b.click('Preview on me'); await choosePerson();
   await b.evaluate(`chatQA.repository.setAvailability({id:${JSON.stringify(top.id)},expectedRevision:${top.revision},availability:'LAUNDRY'})`);
   await b.evaluate(`document.querySelector('.try-on-consent input').click()`); await b.click('Generate this preview');
   await b.until(`document.querySelector('[role=alert]')?.textContent.includes('changed')`); assert.equal(await b.evaluate('chatQA.tryOnRequests.length'),9); await close();

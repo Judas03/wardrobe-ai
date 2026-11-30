@@ -1,0 +1,32 @@
+.stylist-welcome h1 { overflow-wrap: anywhere; max-width: 100%; }
+.personalization .profile-fields { border: 0; padding: 0; margin: 18px 0 0; min-width: 0; }
+.profile-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; }
+.personalization label { font-size: 12px; }
+.profile-grid label, .profile-list-field { display: grid; gap: 7px; min-width: 0; }
+.personalization input:not([type=radio]):not([type=range]) { min-height: 42px; min-width: 0; box-sizing: border-box; }
+.personalization .skin-tone-picker { border: 0; padding: 0; margin: 22px 0; min-width: 0; }
+.skin-tone-picker legend { font-size: 12px; width: 100%; }
+.skin-tone-picker legend span { color: var(--muted); float: right; }
+.skin-tone-options { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 7px; margin: 14px 0 7px; }
+.skin-tone-options label { position: relative; cursor: pointer; }
+.skin-tone-options input { position: absolute; opacity: 0; width: 100%; height: 100%; margin: 0; }
+.skin-tone-swatch { display: grid; place-items: center; height: 38px; border-radius: 16px; border: 1px solid #30293625; box-sizing: border-box; color: white; text-shadow: 0 1px 3px black, 0 0 3px black; }
+.skin-tone-options input:checked + .skin-tone-swatch { outline: 2px solid var(--plum); outline-offset: 3px; }
+.skin-tone-options input:focus-visible + .skin-tone-swatch { outline: 3px solid var(--plum); outline-offset: 3px; }
+.personalization .profile-list-field { margin-top: 18px; }
+.profile-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 9px; }
+.profile-chips button { border: 1px solid var(--line); background: transparent; color: var(--muted); border-radius: 16px; padding: 7px 11px; font-size: 11px !important; min-height: 32px; }
+.profile-chips button[aria-pressed=true] { border-color: var(--plum); color: var(--ink); background: var(--selected); }
+.personalization .profile-weights { margin-top: 22px; }
+.profile-weights summary { color: var(--ink); font-size: 13px; }
+.personalization .profile-weight { display: grid; grid-template-columns: 100px minmax(0, 1fr) 28px; gap: 10px; align-items: center; margin-top: 12px; }
+.personalization input[type=range] { accent-color: var(--plum); padding: 0; border: 0; width: 100%; min-width: 0; height: 30px; }
+.profile-weight output { text-align: right; font-variant-numeric: tabular-nums; color: var(--ink); }
+.profile-actions { display: flex; gap: 20px; align-items: center; flex-wrap: wrap; margin-top: 20px; }
+.personalization .profile-notice { color: var(--sage-ink); margin-top: 14px; font-size: 12px; }
+.personalization fieldset:disabled { opacity: .6; }
+@media (max-width: 430px) {
+  .skin-tone-options { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; }
+  .skin-tone-swatch { height: 36px; }
+  .profile-grid { gap: 12px; }
+}

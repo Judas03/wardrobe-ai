@@ -7,14 +7,16 @@ The outfit service reads the current IndexedDB wardrobe and uses Firebase AI Log
 1. Save reviewed garments and mark them Available. Supply a top and bottom, or a one-piece. Other categories are optional.
 2. In supported desktop Chrome, chat about the occasion. First use can download the local model; do this while connected. Readiness does not establish inference.
 3. Supply a town when asked to include its forecast, or ask to skip weather. The assistant retains the pending occasion and date while asking about location.
-4. A successful response shows clothing photos, names and reasons, or one useful clarification. Verified SDK source lives in Settings; considered/total counts appear when using a subset. Invalid output or source is rejected.
+4. A successful chat response shows clothing photos, names and reasons without optional preference questions; the standalone service retains its legacy clarification option. Verified SDK source lives in Settings; considered/total counts appear when using a subset. Invalid output or source is rejected.
 5. For manual offline acceptance, use the production preview, wait for offline setup, obtain a real online suggestion, disconnect, reload the same address/profile and ask for a new outfit without weather. A new verified `on_device` response is required; a cached answer does not count.
 
 Local model availability depends on the browser, device, free storage and model installation. Unsupported browsers receive actionable preparation guidance. Keep this distinct from cloud photo tagging, which still requires explicit per-image consent and App Check. No additional Firebase products, billing or account changes are needed for this slice.
 
 ## Request and response rules
 
-- Read storage immediately before inference and validate the reviewed garment envelopes. Deterministically select at most 24 available garments, preserving a complete basic outfit even when older accessories precede it. Show considered/total counts so a subset is clear.
+Saved [personalization](PERSONALIZATION.md) is read before every generation and rechecked before accepting the result. Enabled, populated profile factors enter the on-device prompt with normalized importance; reviewed favorite-color/style matches also influence shortlisting and the ordering of otherwise suitable alternatives. Current request preferences and dress code keep the model's ordering. Nickname is excluded, unknown fit stays unknown, and profile data is not attached to the saved proposal request.
+
+- Read storage immediately before inference and validate the reviewed garment envelopes. Rank the full available wardrobe by request metadata and related activity cues, then select at most 24 candidates with category-balanced alternatives and a complete basic outfit. Clearly unsuitable footwear and hot-weather layers are excluded using explicit metadata cues. Show considered/total counts so a subset is clear.
 - Project only garment IDs, request-snapshot revisions, labels and reviewed tags. Include the current user-entered request, at most eight relevant wear entries and eight ratings as IDs/timestamps/scores. Exclude photos, photo references, raw rating comments and unselected/deleted garments. Treat labels/tags/preferences as data in the prompt.
 - Configure text-only browser input/output and `onDeviceParams.promptOptions.responseConstraint`. Use a plain JSON Schema for Chrome; cloud `generationConfig` is not used for local structured output.
 - Keep ID uniqueness in the application validator, outside Chrome's response grammar. Chrome structured output omits `uniqueItems`; duplicate IDs still fail the runtime validator and regression tests.

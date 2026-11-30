@@ -19,6 +19,11 @@ describe('active chat persistence without photo/consent persistence', () => {
     expect(readSavedChat(local)).toEqual([message]);
     expect(JSON.stringify(readSavedChat(local))).not.toContain('photoId');
   });
+  it('restores mention bindings without executing or rebinding them by display name', () => {
+    const local = storage();
+    const selected: Message = { id: ids.request, role: 'user', text: 'Put @"Top" in laundry', mentions: [{token:'@"Top"',garmentId:ids.top}] };
+    expect(writeSavedChat(local,[selected])).toBe(true); expect(readSavedChat(local)).toEqual([selected]);
+  });
   it('projects out transient person photos, previews, approvals and pending mutations', () => {
     const local = storage();
     expect(writeSavedChat(local, [{ ...message, person: 'PRIVATE_PHOTO', preview: 'PRIVATE_PREVIEW', consent: true, confirmation: 'PENDING' } as Message])).toBe(true);

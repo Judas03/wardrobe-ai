@@ -13,6 +13,41 @@ function setup(output: unknown = { action: 'AVAILABILITY', garmentId: ids.top, s
   return { agent, input, generate, factory };
 }
 describe('local chat action planner', () => {
+  it.each(['is avaliable now', 'is available now', 'is avialable now', 'is ready', 'is clean', 'is washed'])(
+    'routes a selected clothing status statement to an exact review, rather than a thank-you: %s', async phrase => {
+      const t=setup({action:'AVAILABILITY',garmentId:ids.top,status:'AVAILABLE'}); await t.agent.prepare(t.input.signal);
+      const token='@"White T-shirt"';
+      const input={...t.input,turns:[{role:'user' as const,text:`${token} ${phrase}`,mentions:[{token,garmentId:ids.top}]}]};
+      expect(await t.agent.plan(input)).toMatchObject({ok:true,value:{action:{action:'AVAILABILITY',garmentId:ids.top,status:'AVAILABLE'}}});
+      expect(t.generate.mock.calls[0][3]).toEqual({type:'string',enum:['AVAILABILITY']});
+      const constraint=t.generate.mock.calls[1][3] as {anyOf:{properties:{action:{const:string};status:{const:string}}}[]};
+      expect(constraint.anyOf.map(branch=>branch.properties.action.const)).toEqual(['AVAILABILITY']);
+      expect(constraint.anyOf[0].properties.status).toEqual({const:'AVAILABLE'});
+      const prompt=(t.generate.mock.calls[1][0].contents[0].parts[0] as {text:string}).text;
+      const data=JSON.parse(prompt.split('\n\n').at(-1)!);
+      expect(data.currentMessage).toBe(`${token} ${phrase}`);
+      expect(data.interpretedMessage).not.toContain('avaliable');
+    },
+  );
+  it.each(['classifier', 'arguments', 'wrong status'])(
+    'rejects a model that ignores a clear selected status intent at %s', async failure => {
+      const t=setup({action:'AVAILABILITY',garmentId:ids.top,status:'AVAILABLE'}); await t.agent.prepare(t.input.signal);
+      if(failure==='classifier') t.generate.mockResolvedValueOnce({response:{inferenceSource:'on_device',text:()=> 'REPLY'}});
+      else t.generate.mockResolvedValueOnce({response:{inferenceSource:'on_device',text:()=> 'AVAILABILITY'}}).mockResolvedValueOnce({response:{inferenceSource:'on_device',text:()=>JSON.stringify(failure==='arguments'?{action:'REPLY',text:'Great! Thanks for letting me know.'}:{action:'AVAILABILITY',garmentId:ids.top,status:'LAUNDRY'})}});
+      expect(await t.agent.plan({...t.input,turns:[{role:'user',text:'@"White T-shirt" is avaliable now',mentions:[{token:'@"White T-shirt"',garmentId:ids.top}]}]})).toMatchObject({ok:false,error:{code:'INVALID_RESPONSE'}});
+    },
+  );
+  it('resolves it is available against a selected piece, but does not invent a target without one', async () => {
+    const t=setup({action:'AVAILABILITY',garmentId:ids.top,status:'AVAILABLE'}); await t.agent.prepare(t.input.signal);
+    expect(await t.agent.plan({...t.input,turns:[{role:'user',text:"it's avaliable now"}],context:{...t.input.context,selectedGarmentId:ids.top}})).toMatchObject({ok:true,value:{target:{id:ids.top}}});
+    expect(t.generate.mock.calls[0][3]).toEqual({type:'string',enum:['AVAILABILITY']});
+    const unknown=setup({action:'REPLY',text:'Which piece do you mean?'}); await unknown.agent.prepare(t.input.signal);
+    expect(await unknown.agent.plan({...t.input,turns:[{role:'user',text:"it's avaliable now"}]})).toMatchObject({ok:true,value:{action:{action:'REPLY'}}});
+  });
+  it('still requires verified local source for a canonical status intent', async () => {
+    const t=setup({action:'AVAILABILITY',garmentId:ids.top,status:'AVAILABLE'},'in_cloud'); await t.agent.prepare(t.input.signal);
+    expect(await t.agent.plan({...t.input,turns:[{role:'user',text:'@"Top" is available',mentions:[{token:'@"Top"',garmentId:ids.top}]}]})).toMatchObject({ok:false,error:{code:'UNVERIFIED_SOURCE'}});
+  });
   it.each([
     [{ action: 'WEAR_OUTFIT', outfitNumber: null }, "I'll wear this"],
     [{ action: 'WEAR_OUTFIT', outfitNumber: 2 }, 'I will go with outfit 2'],
@@ -45,10 +80,10 @@ describe('local chat action planner', () => {
     expect(await t.agent.plan({ ...t.input, turns: [{ role: 'user', text: "I'll wear the first outfit." }] })).toMatchObject({ ok: true, value: { action: { action: 'WEAR_OUTFIT', outfitNumber: 1 }, inferenceSource: 'on_device' } });
     expect(t.generate.mock.calls[0][3]).toEqual({ type: 'string', enum: ['WEAR_OUTFIT'] });
   });
-  it('binds the reported initial request to the outfit grammar and rejects a classifier that ignores it', async () => {
+  it('extracts a clear outfit request directly and rejects an unrelated reply', async () => {
     const t = setup({ action: 'REPLY', text: 'Could you clarify pants preferences?' }); await t.agent.prepare(t.input.signal);
     expect(await t.agent.plan({ ...t.input, turns: [{ role: 'user', text: 'Help me choose an outfit for today.' }] })).toMatchObject({ ok: false, error: { code: 'INVALID_RESPONSE' } });
-    expect(t.generate.mock.calls[0][3]).toEqual({ type: 'string', enum: ['OUTFIT'] });
+    expect(t.generate.mock.calls[0][3]).toMatchObject({ anyOf: [{ properties: { action: { const: 'OUTFIT' } } }] });
     expect(t.generate).toHaveBeenCalledTimes(1);
   });
   it('rejects an unrelated status plan for the reported available-pants answer before target extraction', async () => {
@@ -147,6 +182,68 @@ describe('local chat action planner', () => {
     expect(data.earlierConversation).toEqual([]);expect(data.context.selectedGarmentId).toBe(ids.top);
     expect(prompt).not.toContain('My top is in the laundry.');expect(prompt).toContain('AVAILABLE');
   });
+  it.each([
+    ['same but more casual', { action: 'OUTFIT', occasion: 'Dinner', town: null, day: 'TODAY', preferences: 'More casual' }],
+    ['and tomorrow?', { action: 'WEATHER', town: 'Bangkok', day: 'TOMORROW' }],
+  ])('provides bounded reference context for a short follow-up: %s', async (message, output) => {
+    const t = setup(output); await t.agent.prepare(t.input.signal);
+    const turns = [
+      ...Array.from({length: 8}, () => ({role: 'user' as const, text: 'OLD_IRRELEVANT_COMMAND'})),
+      {role: 'user' as const, text: 'Dinner in Bangkok today'}, {role: 'assistant' as const, text: 'Here is your dinner outfit.'},
+      {role: 'user' as const, text: message},
+    ];
+    expect(await t.agent.plan({...t.input, turns})).toMatchObject({ok:true,value:{action:output}});
+    const routing = (t.generate.mock.calls[0][0].contents[0].parts[0] as {text:string}).text;
+    expect(routing).toContain('Dinner in Bangkok today');
+    const extraction = (t.generate.mock.calls[1][0].contents[0].parts[0] as {text:string}).text;
+    const data = JSON.parse(extraction.split('\n\n').at(-1)!);
+    expect(data.earlierConversation).toHaveLength(4); expect(data.currentMessage).toBe(message);
+  });
+  it('asks for clarification when the referenced read-only request is missing', async () => {
+    const t = setup({action:'REPLY',text:'Which occasion should I make more casual?'}); await t.agent.prepare(t.input.signal);
+    t.generate.mockResolvedValueOnce({response:{inferenceSource:'on_device',text:()=> 'OUTFIT'}});
+    expect(await t.agent.plan({...t.input,turns:[{role:'user',text:'same but more casual'}]})).toMatchObject({ok:true,value:{action:{action:'REPLY'}}});
+  });
+  it('binds an explicit style adjustment to the existing outfit instead of an unrelated action or redundant question', async () => {
+    const output={action:'OUTFIT',occasion:'Lunch',town:null,day:'TODAY',preferences:'More casual',skipWeather:true};
+    const t=setup(output); await t.agent.prepare(t.input.signal);
+    expect(await t.agent.plan({...t.input,turns:[{role:'user',text:'same but more casual, skip weather'}],context:{...t.input.context,lastOutfit:{occasion:'Lunch'}}})).toMatchObject({ok:true,value:{action:output}});
+    expect(t.generate.mock.calls[0][3]).toMatchObject({anyOf:[{properties:{action:{const:'OUTFIT'}}}]});
+    const constraint=t.generate.mock.calls.at(-1)![3] as {anyOf:{properties:{action:{const:string}}}[]};
+    expect(constraint.anyOf.map(branch=>branch.properties.action.const)).toEqual(['OUTFIT']);
+  });
+  it('includes a mentioned piece beyond the first 24 and rejects another target even when names match', async () => {
+    const t = setup({action:'AVAILABILITY',garmentId:ids.top,status:'LAUNDRY'}); await t.agent.prepare(t.input.signal);
+    const pieces = Array.from({length:30}, () => garment(crypto.randomUUID(), 'TOP'));
+    pieces.push(garment(ids.top, 'TOP'));
+    const input = {...t.input, garments:pieces, turns:[{role:'user' as const,text:'Put @"Test TOP" in laundry',mentions:[{token:'@"Test TOP"',garmentId:ids.top}]}]};
+    expect(await t.agent.plan(input)).toMatchObject({ok:true,value:{target:{id:ids.top}}});
+    const constraint = t.generate.mock.calls.at(-1)![3] as {anyOf:{properties:{garmentId?:object}}[]};
+    expect(constraint.anyOf.find(branch=>branch.properties.garmentId)?.properties.garmentId).toEqual({const:ids.top});
+    // The Firebase adapter reapplies this ID allowlist to the schema. It must
+    // remain restricted to the mention rather than widening to the full subset.
+    expect(t.generate.mock.calls.at(-1)![2]).toEqual([ids.top]);
+    const wrong = setup({action:'AVAILABILITY',garmentId:pieces[0].id,status:'LAUNDRY'}); await wrong.agent.prepare(input.signal);
+    expect(await wrong.agent.plan(input)).toMatchObject({ok:false,error:{code:'INVALID_RESPONSE'}});
+  });
+  it('does not treat a mention label as a command or status statement', async () => {
+    const t = setup({action:'AVAILABILITY',garmentId:ids.top,status:'AVAILABLE'}); await t.agent.prepare(t.input.signal);
+    expect(await t.agent.plan({...t.input,turns:[{role:'user',text:'Use @"my shirt is clean"',mentions:[{token:'@"my shirt is clean"',garmentId:ids.top}]}]})).toMatchObject({ok:false});
+    expect(t.generate).toHaveBeenCalledTimes(1);
+  });
+  it('does not guess a target when more than one piece is mentioned for a change', async () => {
+    const t = setup({action:'AVAILABILITY',garmentId:ids.top,status:'LAUNDRY'}); await t.agent.prepare(t.input.signal);
+    expect(await t.agent.plan({...t.input,garments:[...t.input.garments,garment(ids.bottom,'BOTTOM')],turns:[{role:'user',text:'Put @"Top" and @"Bottom" in laundry',mentions:[{token:'@"Top"',garmentId:ids.top},{token:'@"Bottom"',garmentId:ids.bottom}]}]})).toMatchObject({ok:false});
+    const constraint=t.generate.mock.calls.at(-1)![3] as {anyOf:{properties:{action:{const:string}}}[]};
+    expect(constraint.anyOf.map(branch=>branch.properties.action.const)).toEqual(['REPLY']);
+  });
+  it('rejects stale or edited mentions before inference', async () => {
+    const t = setup(); await t.agent.prepare(t.input.signal);
+    for (const [text, garmentId] of [['Put @"Top" in laundry',ids.bottom], ['Put something else in laundry',ids.top]]) {
+      expect(await t.agent.plan({...t.input,turns:[{role:'user',text,mentions:[{token:'@"Top"',garmentId}]}]})).toMatchObject({ok:false,error:{code:'INVALID_MENTION'}});
+    }
+    expect(t.generate).not.toHaveBeenCalled();
+  });
   it('ignores a cancelled transport and never returns the late action', async () => {
     const t = setup(); await t.agent.prepare(t.input.signal);
     let resolve!: (value: Awaited<ReturnType<OutfitClient['generate']>>) => void;
@@ -159,3 +256,16 @@ describe('local chat action planner', () => {
     resolve({ response: { inferenceSource: 'on_device', text: () => JSON.stringify({ action: 'DELETE', garmentId: ids.top }) } });
   });
 });
+
+it.each(['can i get the outfit for gym tomorrow?', 'can i get beach outfit for tomorrow?', 'can i get a winter outfit?'])(
+  'uses one verified extraction call for a clear request even with 5000 clothes: %s', async message => {
+    const action = { action: 'OUTFIT', occasion: message, town: null, day: 'TOMORROW', preferences: null, skipWeather: true };
+    const t = setup(action); await t.agent.prepare(t.input.signal);
+    const pieces = Array.from({length:5000}, () => garment(crypto.randomUUID(), 'TOP'));
+    expect(await t.agent.plan({...t.input, turns:[{role:'user',text:message}],garments:pieces})).toMatchObject({ok:true,value:{action}});
+    expect(t.generate).toHaveBeenCalledTimes(1);
+    const prompt=(t.generate.mock.calls[0][0].contents[0].parts[0] as {text:string}).text;
+    const data=JSON.parse(prompt.split('\n\n').at(-1)!);
+    expect(data.wardrobe).toEqual([]);
+  },
+);

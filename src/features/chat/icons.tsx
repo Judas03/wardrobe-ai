@@ -1,7 +1,11 @@
 import type { CSSProperties } from 'react';
-export function Icon({ name, size = 20, style }: { name: 'chat' | 'hanger' | 'plus' | 'send' | 'settings' | 'close' | 'sun' | 'moon' | 'new-chat' | 'check' | 'arrow' | 'photo' | 'trash'; size?: number; style?: CSSProperties }) {
+export function Icon({ name, size = 20, style }: { name: 'chat' | 'hanger' | 'person' | 'search' | 'edit' | 'chevron-down' | 'plus' | 'send' | 'settings' | 'close' | 'sun' | 'moon' | 'new-chat' | 'check' | 'arrow' | 'photo' | 'trash'; size?: number; style?: CSSProperties }) {
   const paths = {
     chat: <path d="M5 4h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9l-6 3V6a2 2 0 0 1 2-2Z" />,
+    person: <><circle cx="12" cy="7" r="4" /><path d="M4 21v-2a8 8 0 0 1 16 0v2" /></>,
+    search: <><circle cx="10.5" cy="10.5" r="6.5" /><path d="m16 16 5 5" /></>,
+    edit: <><path d="m14 4 6 6M4 20l5-1L21 7l-5-5L4 14l-1 7Z" /></>,
+    'chevron-down': <path d="m6 9 6 6 6-6" />,
     hanger: <><path d="M9 6a3 3 0 1 1 5 2.2L12 10v2L3 18a1 1 0 0 0 .6 2h16.8a1 1 0 0 0 .6-2l-9-6" /></>,
     plus: <path d="M12 5v14M5 12h14" />,
     moon: <path d="M20.5 13A8.5 8.5 0 0 1 11 3.5 8.5 8.5 0 1 0 20.5 13Z" />,

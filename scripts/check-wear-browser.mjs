@@ -5,7 +5,7 @@ import { browserSession, delay } from './browser-session.mjs';
 const origin = process.env.WARDROBE_TEST_ORIGIN ?? 'http://127.0.0.1:5173';
 const b = await browserSession({ origin });
 const checks = [];
-let planCount = 0; let outfitCount = 0;
+let planCount = 0; let outfitCount = 0; let ambiguityAccessoryId;
 const garments = () => b.evaluate('(await chatQA.repository.listGarments()).value');
 const history = () => b.evaluate('(await chatQA.repository.listWearHistory()).value');
 async function idle() { await b.until(`!document.querySelector('.chat-working')`); }
@@ -17,10 +17,11 @@ async function intent(text, action) {
   if (action.action !== 'OUTFIT') await idle();
 }
 async function suggest(count = 1) {
+  if (count > 1) ambiguityAccessoryId = await b.evaluate(`(async()=>{const g=(await chatQA.repository.listGarments()).value[0];const p=(await chatQA.repository.getPhoto(g.photoId)).value;const saved=await chatQA.repository.addReviewedGarment({label:'Synthetic optional accessory',tags:{category:'ACCESSORY',colors:[],styles:['casual'],pattern:null,occasionHints:[]},availability:'AVAILABLE',ownerApproved:true,tagOrigin:'MANUAL',photo:{blob:p.blob,mimeType:p.mimeType,width:p.width,height:p.height}});if(!saved.ok)throw new Error('Cannot seed accessory');return saved.value.id})()`);
   await intent('Choose an outfit for lunch. Skip weather.', { action: 'OUTFIT', occasion: 'Lunch', town: null, day: 'TODAY', preferences: null, skipWeather: true });
   await b.until(`chatQA.outfits.length===${++outfitCount}`);
   const ready = (await garments()).filter(piece => piece.availability === 'AVAILABLE');
-  await resolve('outfits', outfitCount - 1, { kind: 'OUTFITS', outfits: Array.from({ length: count }, (_, i) => ({ garmentIds: ready.map(piece => piece.id), reason: `A relaxed lunch choice ${i + 1}.` })) });
+  await resolve('outfits', outfitCount - 1, { kind: 'OUTFITS', outfits: Array.from({ length: count }, (_, i) => ({ garmentIds: ready.filter(piece => count === 1 || i > 0 || piece.tags.category !== 'ACCESSORY').map(piece => piece.id), reason: `A relaxed lunch choice ${i + 1}.` })) });
   await idle(); await b.until(`document.querySelectorAll('.chat-outfit-card').length>=${count}`);
 }
 async function reload() { await b.reload(); await b.until(`!!window.chatQA && !!document.querySelector('.chat-composer')`); planCount = 0; outfitCount = 0; }
@@ -32,13 +33,17 @@ try {
   await intent("I'll wear this", { action: 'WEAR_OUTFIT', outfitNumber: null });
   assert(!await b.evaluate(`!!document.querySelector('.wear-confirmation')`)); assert.deepEqual(await history(), []);
   await suggest(2);
+  const beforeSelection = await garments();
   await intent("I'll wear this", { action: 'WEAR_OUTFIT', outfitNumber: null });
   assert(!await b.evaluate(`!!document.querySelector('.wear-confirmation')`));
   await intent('Wear the second outfit', { action: 'WEAR_OUTFIT', outfitNumber: 2 });
   assert(await b.evaluate(`!!document.querySelector('.wear-confirmation')`));
-  assert.deepEqual(await garments(), initial); await b.click('Cancel'); assert.deepEqual(await history(), []);
+  assert.deepEqual(await garments(), beforeSelection); await b.click('Cancel'); assert.deepEqual(await history(), []);
   checks.push('Chat resolves only existing suggestions, asks which when ambiguous, and cancellation leaves availability/history unchanged');
 
+  await b.evaluate(`chatQA.repository.deleteGarment({id:${JSON.stringify(ambiguityAccessoryId)},expectedRevision:1})`);
+  await b.evaluate(`window.dispatchEvent(new Event('focus'))`); await b.until(`document.querySelector('.nav-count').textContent==='2'`);
+  assert.deepEqual(await garments(), initial);
   await b.click('Wear this');
   const changed = await b.evaluate(`chatQA.repository.setAvailability({id:${JSON.stringify(top.id)},expectedRevision:${top.revision},availability:'LAUNDRY'})`); assert(changed.ok);
   await b.click('Confirm outfit'); await idle();
@@ -87,21 +92,27 @@ try {
   let finished = (await history())[0]; assert(finished.wear.finishedAt); assert.equal(finished.wear.finishChoices.length, 2);
   assert(!await b.evaluate(`!!document.querySelector('.active-wear')`));
   await b.click('Rate outfit 4 out of 5'); assert.equal((await history())[0].rating, null);
+  assert(await b.evaluate(`!!document.querySelector('.feedback-prompt')`), 'Choosing a rating keeps the unsaved review visible');
   await b.evaluate('chatQA.failWear(true)'); await b.click('Save feedback'); await idle(); assert.equal((await history())[0].rating, null);
+  assert(await b.evaluate(`!!document.querySelector('.feedback-prompt') && document.querySelector('[aria-label="Rate outfit 4 out of 5"]').getAttribute('aria-pressed')==='true'`), 'Failed save preserves the chosen rating and retry');
   await b.evaluate('chatQA.failWear(false)'); await b.click('Save feedback'); await idle();
   assert.equal((await history())[0].rating.score, 4);
+  await b.until(`!document.querySelector('.feedback-prompt')`);
   await b.send('Network.emulateNetworkConditions', { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
   await reload(); await b.click('Wardrobe'); await b.until(`!!document.querySelector('.wear-history')`); await b.evaluate(`document.querySelector('.wear-history').open=true`);
   await b.until(`document.querySelector('.wear-history').innerText.includes('Your rating: 4 out of 5')`);
+  await b.click('Rate outfit 5 out of 5'); await b.click('Save feedback'); await idle();
+  assert.equal((await history())[0].rating.score, 5);
+  assert(await b.evaluate(`!!document.querySelector('.wear-history .wear-feedback') && document.querySelector('.wear-history').innerText.includes('Rating saved: 5 out of 5.')`));
   await b.screenshot('.local/wear-browser/history-desktop.png');
-  checks.push('Finish and optional feedback work offline; only explicit per-piece choices commit, rating selection alone does not write, and finished history/rating restore after reload');
+  checks.push('Feedback closes after a successful save, remains selected after a failed save, and stays editable in Recently worn after reload; finish and feedback work offline');
 
   await b.click('New chat');
   const laundry = (await garments()).find(piece => piece.id === top.id);
   await b.evaluate(`chatQA.repository.setAvailability({id:${JSON.stringify(top.id)},expectedRevision:${laundry.revision},availability:'AVAILABLE'})`);
   await suggest();
   const payload = JSON.parse((await b.evaluate(`chatQA.outfits[${outfitCount - 1}].request.contents[0].parts[0].text`)).split('\n\n').at(-1));
-  assert.equal(payload.ratings[0].score, 4); assert.equal(payload.recentWear.length, 1); assert(!JSON.stringify(payload).includes('photoId'));
+  assert.equal(payload.ratings[0].score, 5); assert.equal(payload.recentWear.length, 1); assert(!JSON.stringify(payload).includes('photoId'));
   assert.equal(payload.stylingKnowledge.version, 'fashion-foundations-v1');
   assert(payload.stylingKnowledge.principles.some(principle=>principle.id==='feedback-and-rotation'));
   assert(payload.stylingKnowledge.principles.some(principle=>principle.id==='color-relationships'));
@@ -119,7 +130,7 @@ try {
     await b.send('Emulation.setDeviceMetricsOverride', { width, height: 844, deviceScaleFactor: 1, mobile: true });
     assert(await b.evaluate('document.documentElement.scrollWidth<=innerWidth'));
     assert(await b.evaluate(`[...document.querySelectorAll('.active-wear,.finish-review,.finish-options')].every(node=>node.scrollWidth<=node.clientWidth)`));
-    await b.click('Use dark mode'); await b.screenshot(`.local/wear-browser/finish-dark-${width}.png`); await b.click('Use light mode');
+    await b.click('Settings'); await b.click('Dark'); await b.click('Close settings'); await b.screenshot(`.local/wear-browser/finish-dark-${width}.png`); await b.click('Settings'); await b.click('Light'); await b.click('Close settings');
   }
   await b.click('Settings'); await b.click('Delete all my data'); await b.click('Delete everything'); await idle();
   assert.deepEqual(await garments(), []); assert.deepEqual(await history(), []);

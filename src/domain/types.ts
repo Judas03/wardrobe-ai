@@ -5,6 +5,7 @@
  * Repository inputs require runtime validation; these types alone do not validate.
  */
 import type { InferenceSource } from 'firebase/ai';
+import type { PersonalProfile, WeightedPersonalProfile } from './personalization.js';
 
 export type Id = string; // crypto.randomUUID() in the owning code
 export type IsoDateTime = string; // UTC ISO 8601
@@ -74,6 +75,7 @@ export type OutfitModelOutput =
     }[] } // require 1–3 proposals; nonempty, unique IDs within each
   | { kind: 'CLARIFICATION'; question: string };
 export interface OutfitInferenceSnapshot {
+  personalization?: WeightedPersonalProfile;
   request: OutfitRequest;
   availableGarments: readonly Pick<Garment, 'id' | 'revision' | 'label' | 'tags'>[];
   recentWear: readonly { garmentIds: readonly Id[]; startedAt: IsoDateTime }[];
@@ -119,6 +121,7 @@ export interface UserPreferences {
   revision: number;
   aiMode: 'LOCAL_ONLY' | 'CLOUD_PERMITTED'; // preference is NOT per-action consent
   stylePreferences: string;
+  personalProfile?: PersonalProfile;
   updatedAt: IsoDateTime;
 }
 export type RepositoryErrorCode =
@@ -194,6 +197,7 @@ export interface WardrobeRepositoryV1 {
   savePreferences(input: {
     expectedRevision: number | null; // null only when no preferences exist
     aiMode: UserPreferences['aiMode']; stylePreferences: string;
+    personalProfile?: PersonalProfile;
   }): RepoResult<UserPreferences>;
   // Consistent local snapshot, application/json download; includes photos encoded
   // only for export. IndexedDB keeps Blobs. No upload, import or sync in v1.

@@ -62,8 +62,12 @@ export function WearFeedback({ entry, busy, onSave, onDismiss }: {
   return <section className="wear-feedback" aria-label="Outfit feedback" data-wear-id={entry.wear.id}>
     <h3>How did this outfit feel?</h3><div className="feedback-scores" role="group" aria-label="Rate this outfit">{([1, 2, 3, 4, 5] as const).map(value => <button key={value} disabled={busy} aria-label={`Rate outfit ${value} out of 5`} aria-pressed={score === value} onClick={() => { setScore(value); setSaved(false); }}><span aria-hidden="true">{value}</span></button>)}</div>
     <div className="feedback-scale" aria-hidden="true"><span>Not for me</span><span>Loved it</span></div>
-    <div className="wear-actions"><button className="soft-button" disabled={busy || score === null || score === entry.rating?.score} onClick={async () => { if (score !== null && await onSave(entry.wear.id, score)) setSaved(true); }}>Save feedback</button>{onDismiss && <button className="text-button" disabled={busy} onClick={onDismiss}>Not now</button>}</div>
-    {(saved || entry.rating) && <p className="wear-hint" role="status">{saved ? 'Saved for future suggestions.' : `Your rating: ${entry.rating!.score} out of 5`}</p>}
+    <div className="wear-actions"><button className="soft-button" disabled={busy || score === null || score === entry.rating?.score} onClick={async () => {
+      if (score === null || !await onSave(entry.wear.id, score)) return;
+      if (onDismiss) onDismiss();
+      else setSaved(true);
+    }}>Save feedback</button>{onDismiss && <button className="text-button" disabled={busy} onClick={onDismiss}>Not now</button>}</div>
+    {(saved || entry.rating) && <p className="wear-hint" role="status">{saved ? `Rating saved: ${score} out of 5.` : `Your rating: ${entry.rating!.score} out of 5`}</p>}
   </section>;
 }
 

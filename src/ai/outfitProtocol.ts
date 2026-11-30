@@ -2,7 +2,9 @@ import type { GenerateContentRequest } from 'firebase/ai';
 import type { OutfitInferenceSnapshot } from '../domain/index.js';
 import { OUTFIT_SELECTION_INSTRUCTION } from './outfitSelection.js';
 import { fashionKnowledge, FASHION_REASONING_INSTRUCTION } from './fashionKnowledge.js';
+import { outfitRequirements } from './outfitQuality.js';
 import { garmentDetails } from './garmentDetails.js';
+import { PERSONALIZATION_INSTRUCTION } from './personalization.js';
 
 // Chrome's responseConstraint takes JSON Schema, not cloud generationConfig.
 export const OUTFIT_RESPONSE_CONSTRAINT = {
@@ -51,6 +53,6 @@ export function constraintWithGarmentIds(base: object, ids: readonly string[]): 
 }
 
 export function outfitPrompt(snapshot: OutfitInferenceSnapshot, selections = false, allowClarification = true): GenerateContentRequest {
-  const completion = allowClarification ? '' : '\nThe user has answered the outfit question. Return OUTFITS only, using the supplied available pieces and this preference answer. Do not repeat optional pants-preference questions or report wardrobe status.';
-  return { contents: [{ role: 'user', parts: [{ type: 'text', text: `${selections ? OUTFIT_SELECTION_INSTRUCTION : OUTFIT_INSTRUCTION}\n${FASHION_REASONING_INSTRUCTION}${completion}\n\n${JSON.stringify({ ...snapshot, stylingKnowledge: fashionKnowledge(snapshot), describedStyleCues: snapshot.availableGarments.map(garment => ({ garmentId: garment.id, ...garmentDetails(garment) })) })}` }] }] };
+  const completion = allowClarification ? '' : '\nThe request is ready to act on. Return OUTFITS only, using the supplied available pieces. Gym, beach, winter and other stated activities are sufficient direction. Choose sensible options without asking optional pants, skirt or style preferences. If specialized clothing is missing, explain the limitation briefly in the outfit reason; never invent suitability or protective properties. Do not repeat optional pants-preference questions or report wardrobe status.';
+  return { contents: [{ role: 'user', parts: [{ type: 'text', text: `${selections ? OUTFIT_SELECTION_INSTRUCTION : OUTFIT_INSTRUCTION}\n${FASHION_REASONING_INSTRUCTION}${snapshot.personalization ? `\n${PERSONALIZATION_INSTRUCTION}` : ''}${completion}\n\n${JSON.stringify({ ...snapshot, selectionRequirements: outfitRequirements(snapshot.request), stylingKnowledge: fashionKnowledge(snapshot), describedStyleCues: snapshot.availableGarments.map(garment => ({ garmentId: garment.id, ...garmentDetails(garment) })) })}` }] }] };
 }

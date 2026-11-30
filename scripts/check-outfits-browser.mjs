@@ -100,7 +100,7 @@ try {
   await generate(2); await click('Cancel outfit request'); await resolve(1, output);
   await delay(100); assert.equal(await evaluate(`document.querySelectorAll('.outfit-suggestion').length`), 0);
   assert(await evaluate('outfitQA.pending[1].signal.aborted'));
-  await generate(3); await occasion('Synthetic office'); await resolve(2, output);
+  await generate(3); await occasion('Synthetic casual lunch'); await resolve(2, output);
   await delay(100); assert.equal(await evaluate(`document.querySelectorAll('.outfit-suggestion').length`), 0);
   checks.push('Cancel and request edits discard late transport callbacks');
 

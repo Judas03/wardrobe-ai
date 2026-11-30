@@ -94,12 +94,12 @@ try {
   for (const width of [390, 320]) {
     await b.send('Emulation.setDeviceMetricsOverride', { width, height: 844, deviceScaleFactor: 1, mobile: true });
     assert(await b.evaluate('document.documentElement.scrollWidth<=innerWidth'));
-    assert(await b.evaluate(`[...document.querySelectorAll('.topbar-actions button')].every(b=>{const r=b.getBoundingClientRect();return r.width>=28&&r.right<=innerWidth&&r.left>=0})`));
-    await b.click('Use dark mode'); await assertTheme('dark');
+    assert(await b.evaluate(`[...document.querySelectorAll('.topbar-actions button')].filter(b=>b.checkVisibility()).every(b=>{const r=b.getBoundingClientRect();return r.width>=28&&r.right<=innerWidth&&r.left>=0})`));
+    await openSettings(); await b.click('Dark'); await b.click('Close settings'); await assertTheme('dark');
     await b.screenshot(`.local/preferences-browser/chat-dark-${width}.png`);
     await openSettings(); assert(await b.evaluate(`document.querySelector('.stylist-settings').scrollWidth<=document.querySelector('.stylist-settings').clientWidth`));
     await b.screenshot(`.local/preferences-browser/settings-dark-${width}.png`);
-    await b.click('Close settings'); await b.click('Use light mode'); await assertTheme('light');
+    await b.click('Light'); await b.click('Close settings'); await assertTheme('light');
   }
   await openSettings(); await b.click('Forget town'); assert.equal((await saved()).town, null); assert.equal((await saved()).theme, 'light');
   await b.click('Close settings'); await b.reload(); await b.until(`!!window.chatQA && document.querySelector('.town-button')?.textContent==='Add a town'`);

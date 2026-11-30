@@ -4,6 +4,7 @@ import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { browserSession, delay } from './browser-session.mjs';
+import { checkUnderstanding } from './chat-understanding-live.mjs';
 const port = Number(process.env.WARDROBE_LIVE_PORT ?? 5189);
 assert(Number.isInteger(port) && port > 1024 && port < 65536 && port !== 5173);
 const origin = `http://127.0.0.1:${port}`;
@@ -11,8 +12,9 @@ const allowedExternal = ['geocoding-api.open-meteo.com', 'api.open-meteo.com'];
 let server; let b;
 const reuse = process.env.WARDROBE_LIVE_RETRY === 'true';
 const stylingStudy = process.argv.includes('--styling');
+const understandingStudy = process.argv.includes('--understanding');
 const wearOnly = process.argv.includes('--wear-only') || stylingStudy;
-const evidence = { checkedAt: new Date().toISOString(), scope: stylingStudy ? 'REAL_PRODUCTION_STYLING_SYNTHETIC_CLOTHES' : wearOnly ? 'REAL_PRODUCTION_WEAR_SYNTHETIC_CLOTHES' : 'REAL_PRODUCTION_CHAT_SYNTHETIC_CLOTHES', checks: [], status: 'INCOMPLETE' };
+const evidence = { checkedAt: new Date().toISOString(), scope: understandingStudy ? 'REAL_LOCAL_CHAT_UNDERSTANDING_SYNTHETIC_CLOTHES_SEEDED_CLARIFICATION' : stylingStudy ? 'REAL_PRODUCTION_STYLING_SYNTHETIC_CLOTHES' : wearOnly ? 'REAL_PRODUCTION_WEAR_SYNTHETIC_CLOTHES' : 'REAL_PRODUCTION_CHAT_SYNTHETIC_CLOTHES', checks: [], status: 'INCOMPLETE' };
 async function stopServer() {
   if (!server || server.exitCode !== null || server.signalCode !== null) return;
   const exited = once(server, 'exit'); server.kill('SIGTERM'); await Promise.race([exited, delay(3000)]);
@@ -39,7 +41,8 @@ async function add(category, color) {
   assert.equal((await records()).length, before + 1);
 }
 async function ask(text) {
-  await b.set('.chat-composer textarea', text); await b.click('Send message', true);
+  if (text !== undefined) await b.set('.chat-composer textarea', text);
+  await b.click('Send message', true);
   const started = Date.now(); let last = 0;
   for (let n = 0; n < 3400; n++) {
     const state = await b.evaluate(`({busy:document.querySelector('.chat-working')?.innerText,error:document.querySelector('.chat-error')?.innerText})`);
@@ -61,6 +64,10 @@ try {
   b = await browserSession({ origin, allowedExternal, profilePath });
   await b.send('Page.navigate', { url: origin });
   await b.until(`!!document.querySelector('.stylist-app') && !!navigator.serviceWorker.controller`);
+  if(process.argv.includes('--require-ready-model')) {
+    evidence.modelAvailability=await b.evaluate(`globalThis.LanguageModel?.availability({expectedInputs:[{type:'text',languages:['en']}],expectedOutputs:[{type:'text',languages:['en']}]})`);
+    assert.equal(evidence.modelAvailability,'available','Live check needs the test browser model downloaded; no inference is claimed from preparation');
+  }
   if(profilePath) {
     await b.evaluate(`(async()=>{for(const r of await navigator.serviceWorker.getRegistrations())await r.unregister();for(const key of await caches.keys())await caches.delete(key)})()`);
     await b.send('Page.navigate',{url:'about:blank'});await b.send('Network.setCacheDisabled',{cacheDisabled:true});
@@ -70,6 +77,10 @@ try {
   // Observe action kinds only; retain no model text, user photos or IDs.
   await b.evaluate(`(()=>{window.qaActions=[];if(!globalThis.LanguageModel)return;const create=LanguageModel.create.bind(LanguageModel);LanguageModel.create=async options=>{const s=await create(options);const prompt=s.prompt.bind(s);s.prompt=async(...args)=>{try{const text=await prompt(...args);let parsed;try{parsed=JSON.parse(text)}catch{}const route=typeof parsed==='string'?parsed:text.trim();window.qaActions.push({route:['REPLY','OUTFIT','WEATHER','AVAILABILITY','RENAME','DELETE','SHOW_WARDROBE','ADD_PHOTO','WEAR_OUTFIT','FINISH_WEAR'].includes(route)?route:undefined,action:parsed?.action,kind:parsed?.kind,town:parsed?.town,day:parsed?.day,skipWeather:parsed?.skipWeather,outfits:parsed?.outfits?.map(o=>({items:o.garmentIds?.length,unique:new Set(o.garmentIds).size,idLengths:o.garmentIds?.map(id=>id.length),reasonLength:o.reason?.trim().length,extraKeys:Object.keys(o).filter(k=>!['garmentIds','reason'].includes(k)).length}))});return text;}catch(error){window.qaActions.push({error:error.name});throw error;}};return s;};})()`);
   await add('TOP', '#435a7c'); await add('BOTTOM', '#45454b'); await add('LAYER','#a7b69e');await add('SHOES','#ddd7ce');await add('ACCESSORY','#b6a5be');
+  if (process.argv.includes('--occasions')) {
+    const { checkOccasions } = await import('./check-outfit-occasions-live.mjs');
+    await checkOccasions({b, ask, records, passed, evidence});
+  } else if (understandingStudy) { await checkUnderstanding({b,ask,records,passed,mentionsOnly:process.argv.includes('--mentions-only')}); } else {
   await ask(stylingStudy ? 'Choose a relaxed lunch outfit with a quiet color palette; explain why the pieces work together. Skip weather.' : 'Choose an outfit for a casual lunch today. Skip the weather.');
   if (await b.evaluate(`!!document.querySelector('.chat-error')`)) evidence.safeError = await b.evaluate(`document.querySelector('.chat-error').innerText`);
   assert(await b.evaluate(`!!document.querySelector('.chat-outfit-card')`), 'Real local chat action generates a validated outfit');
@@ -154,13 +165,15 @@ try {
   await b.click('Rate outfit 4 out of 5'); await b.click('Save feedback'); await b.until(`!document.querySelector('.chat-working')`);
   assert(await b.evaluate(`document.querySelector('.wear-feedback')?.innerText.includes('Saved for future suggestions.')`));
   passed('Production wear confirmation, active-wear reload, finishing and feedback work disconnected with the server stopped');
+  }
   assert.deepEqual(b.exceptions, []);
   evidence.status = 'PASS'; evidence.externalPageHosts = [...b.external]; evidence.uncaughtExceptions = b.exceptions;
 } finally {
-  await mkdir('.local/chat-live', { recursive: true }); evidence.finishedAt = new Date().toISOString();
+  const reportDir = understandingStudy ? '.local/chat-understanding-live' : '.local/chat-live';
+  await mkdir(reportDir, { recursive: true }); evidence.finishedAt = new Date().toISOString();
   if(b) evidence.externalPageHosts=[...b.external];
   if(b) evidence.lastStep=await b.evaluate(`({error:document.querySelector('.chat-error')?.innerText,actions:window.qaActions,assistantMessages:[...document.querySelectorAll('.chat-message.assistant .message-text')].map(n=>({length:n.textContent.length,clarification:n.textContent.includes('?')})),details:document.querySelector('.stylist-settings details > p:last-of-type')?.textContent})`).catch(()=>null);
-  await writeFile('.local/chat-live/evidence.json', JSON.stringify(evidence, null, 2));
+  await writeFile(`${reportDir}/evidence.json`, JSON.stringify(evidence, null, 2));
   if(b && reuse && evidence.status!=='PASS') {
     await writeFile('.local/chat-live/retry-profile.json',JSON.stringify({profile:b.profile}));
     await b.close({keepProfile:true});

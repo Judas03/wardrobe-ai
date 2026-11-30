@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { clothingMentionsSchema } from '../../ai/clothingMentions.js';
 import { idSchema, outfitProposalSchema, outfitRequestSchema, reviewedTagsSchema } from '../../domain/index.js';
 import type { Message } from './stylistTypes.js';
 
@@ -16,7 +17,7 @@ const recommendations = z.strictObject({
 const schema = z.strictObject({ schemaVersion: z.literal(1), messages: z.array(z.strictObject({
   id: idSchema, role: z.enum(['user', 'assistant']), text: z.string().max(2000),
   outfits: recommendations.optional(), weather: z.custom<NonNullable<Message['weather']>>(value => value != null && outfitRequestSchema.safeParse({ occasion: 'Saved forecast', weather: value }).success).optional(),
-  garmentId: idSchema.optional(),
+  garmentId: idSchema.optional(), mentions: clothingMentionsSchema.optional(),
   outfitFollowup: outfitRequestSchema.optional(),
 })).max(SAVED_CHAT_LIMIT) });
 type ChatStorage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
@@ -35,8 +36,8 @@ export function readSavedChat(storage: ChatStorage): Message[] {
 export function writeSavedChat(storage: ChatStorage, messages: readonly Message[]): boolean {
   try {
     if (!messages.length) { storage.removeItem(SAVED_CHAT_KEY); return true; }
-    const projected = messages.slice(-SAVED_CHAT_LIMIT).map(({ id, role, text, outfits, weather, garmentId, outfitFollowup }) => ({
-      id, role, text, ...(outfits ? { outfits } : {}), ...(weather ? { weather } : {}), ...(garmentId ? { garmentId } : {}), ...(outfitFollowup ? { outfitFollowup } : {}),
+    const projected = messages.slice(-SAVED_CHAT_LIMIT).map(({ id, role, text, outfits, weather, garmentId, outfitFollowup, mentions }) => ({
+      id, role, text, ...(outfits ? { outfits } : {}), ...(weather ? { weather } : {}), ...(garmentId ? { garmentId } : {}), ...(outfitFollowup ? { outfitFollowup } : {}), ...(mentions?.length ? { mentions } : {}),
     }));
     const text = JSON.stringify(schema.parse({ schemaVersion: 1, messages: projected }));
     if (text.length > MAX_CHARS) return false;

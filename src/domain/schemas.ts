@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { InferenceSource } from 'firebase/ai';
 import { LIMITS } from './limits.js';
+import { personalProfileSchema } from './personalization.js';
 import type {
   Garment, GarmentRef, OutfitModelOutput, OutfitProposal, OutfitRating,
   OutfitRequest, PhotoInput, ReviewedGarmentInput, ReviewedTags, UserPreferences,
@@ -95,6 +96,7 @@ export const preferencesSchema: z.ZodType<UserPreferences> = z.strictObject({
   schemaVersion: z.literal(1), id: z.literal('preferences'), revision: revisionSchema,
   aiMode: z.enum(['LOCAL_ONLY', 'CLOUD_PERMITTED']),
   stylePreferences: z.string().trim().max(LIMITS.preferenceChars), updatedAt: timestampSchema,
+  personalProfile: personalProfileSchema.optional(),
 });
 export const updateGarmentInputSchema = z.strictObject({
   id: idSchema, expectedRevision: revisionSchema,
@@ -115,6 +117,7 @@ export const savePreferencesInputSchema = z.strictObject({
   expectedRevision: revisionSchema.nullable(),
   aiMode: z.enum(['LOCAL_ONLY', 'CLOUD_PERMITTED']),
   stylePreferences: z.string().trim().max(LIMITS.preferenceChars),
+  personalProfile: personalProfileSchema.optional(),
 });
 const wearItemSchema = z.discriminatedUnion('deleted', [
   z.strictObject({ garmentId: idSchema, revision: revisionSchema, deleted: z.literal(true) }),
