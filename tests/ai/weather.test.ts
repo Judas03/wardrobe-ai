@@ -1,9 +1,16 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createWeatherService, type Town } from '../../src/weather/weather.js';
 const town: Town = { id: 1, name: 'Bangkok', country: 'Thailand', admin1: 'Bangkok', latitude: 13.75, longitude: 100.5, timezone: 'Asia/Bangkok' };
 const forecast = { timezone: 'Asia/Bangkok', daily: { time: ['2026-11-29', '2026-11-30'], temperature_2m_min: [24, 25], temperature_2m_max: [31, 32], precipitation_probability_max: [20, 60], weather_code: [2, 61], wind_speed_10m_max: [12, 15] } };
 const signal = () => new AbortController().signal;
+afterEach(() => vi.unstubAllGlobals());
 describe('town-level weather service', () => {
+  it('does not fetch weather after the browser request budget is exhausted', async () => {
+    vi.stubGlobal('localStorage', { getItem: () => JSON.stringify({ weather: Array(30).fill(Date.now()) }), setItem: vi.fn() });
+    const fetcher = vi.fn<typeof fetch>();
+    expect(await createWeatherService(fetcher).search('Bangkok', signal())).toMatchObject({ ok: false, error: { message: expect.stringContaining('Too many requests') } });
+    expect(fetcher).not.toHaveBeenCalled();
+  });
   it.each(['Bangkok', 'Bangkok, thailand', '  BANGKOK ,  Thailand  '])('selects a unique exact city match without asking about nearby districts: %s', async query => {
     const results = [{ ...town, id: 2, name: 'Bangkok Noi' }, town, { ...town, id: 3, name: 'Bangkok Yai' }];
     const service = createWeatherService(async () => new Response(JSON.stringify({ results })));

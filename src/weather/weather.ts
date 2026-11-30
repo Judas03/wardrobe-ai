@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { limitRequest, RequestLimitError } from '../security/requestLimits.js';
 import type { OutfitWeatherContext, Result } from '../domain/index.js';
 
 export const townSchema = z.object({ id: z.number().int(), name: z.string().min(1).max(100),
@@ -32,6 +33,7 @@ export function forecastTemperature(forecast: OutfitWeatherContext): string {
 }
 export function createWeatherService(fetcher: typeof fetch = fetch): WeatherService {
   async function json(url: URL, signal: AbortSignal) {
+    await limitRequest(['weather'], signal);
     const response = await fetcher(url, { signal: AbortSignal.any([signal, AbortSignal.timeout(12_000)]),
       credentials: 'omit', referrerPolicy: 'no-referrer', cache: 'no-store' });
     if (!response.ok) throw new Error();
@@ -39,7 +41,8 @@ export function createWeatherService(fetcher: typeof fetch = fetch): WeatherServ
     if (body.length > 100_000) throw new Error();
     return JSON.parse(body);
   }
-  function failure<T>(signal: AbortSignal): WeatherResult<T> {
+  function failure<T>(signal: AbortSignal, error?: unknown): WeatherResult<T> {
+    if (!signal.aborted && error instanceof RequestLimitError) return { ok: false, error: { code: 'UNAVAILABLE', message: error.message } };
     return { ok: false, error: { code: signal.aborted ? 'CANCELLED' : 'UNAVAILABLE',
       message: 'I can’t reach the weather service right now. We can pick an outfit without the forecast.' } };
   }
@@ -61,7 +64,7 @@ export function createWeatherService(fetcher: typeof fetch = fetch): WeatherServ
           .some(label => normalize(label) === normalize(input)));
         return towns.length ? { ok: true, value: exact.length === 1 ? exact : towns }
           : { ok: false, error: { code: 'NOT_FOUND', message: 'I couldn’t find that town. Try adding its country.' } };
-      } catch { return failure(signal); }
+      } catch (error) { return failure(signal, error); }
     },
     async forecast(input, day, signal, time) {
       try {
@@ -102,7 +105,7 @@ export function createWeatherService(fetcher: typeof fetch = fetch): WeatherServ
           temperatureMinC: d.temperature_2m_min[index], temperatureMaxC: d.temperature_2m_max[index],
           rainProbability: d.precipitation_probability_max[index], windKph: d.wind_speed_10m_max[index],
           summary: weatherDescription(d.weather_code[index]), fetchedAt: new Date().toISOString(), source: 'OPEN_METEO', ...hour } };
-      } catch { return failure(signal); }
+      } catch (error) { return failure(signal, error); }
     },
   };
 }

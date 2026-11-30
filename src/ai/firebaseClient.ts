@@ -5,6 +5,7 @@ import { browserPhotoAIConfig, developmentAppCheckEnabled } from './browserConfi
 import { PHOTO_GENERATION_CONFIG } from './photoProtocol.js';
 import { PhotoAIError } from './errors.js';
 import type { PhotoAIClient } from './photoTagging.js';
+import { limitRequest } from '../security/requestLimits.js';
 
 let client: PhotoAIClient | undefined;
 
@@ -39,7 +40,10 @@ export function getFirebasePhotoClient(): PhotoAIClient {
         throw new PhotoAIError('INFERENCE_FAILED', `App Check verification failed. ${nextStep} Keep enforcement enabled.`);
       }
     },
-    generate: (request, options) => model.generateContent(request, options),
+    async generate(request, options) {
+      await limitRequest(['cloud'], options.signal);
+      return model.generateContent(request, options);
+    },
   };
   return client;
 }

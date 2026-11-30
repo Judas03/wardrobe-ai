@@ -1,3 +1,5 @@
+import type { CloudFallbackFactory } from '../../src/ai/cloudFallback.js';
+import { CloudFallbackError, type CloudErrorCode } from '../../src/ai/cloudErrors.js';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { AssistantWorkspace } from '../../src/features/chat/AssistantWorkspace.js';
@@ -48,6 +50,24 @@ const client = (pending: Pending[]): OutfitClient => ({ prepare: async progress 
       }
       pending.push({ request, signal: options.signal, constraint, resolve });
     }) });
+const cloudPlans: Pending[] = [], cloudOutfits: Pending[] = [];
+let cloudUnavailable = false;
+let cloudPrepareFailure: CloudErrorCode | null = null;
+let cloudGenerateFailure: CloudErrorCode | null = null;
+const cloudFallback: CloudFallbackFactory = review => {
+  const make = (pending: Pending[]): OutfitClient => ({
+    prepare: async () => { if (cloudPrepareFailure) throw new CloudFallbackError(cloudPrepareFailure); if (cloudUnavailable) throw new Error('Synthetic unavailable cloud'); },
+    generate: async (request, options, _ids, constraint) => {
+      const approved = await review({ model: 'synthetic-cloud-model', request,
+        generationConfig: { responseMimeType: 'application/json', temperature: 0.1, maxOutputTokens: 4096, responseJsonSchema: constraint as Record<string, unknown> } }, options.signal!);
+      options.signal?.throwIfAborted();
+      if (!approved) throw new CloudFallbackError('CLOUD_NOT_APPROVED');
+      if (cloudGenerateFailure) throw new CloudFallbackError(cloudGenerateFailure);
+      return new Promise(resolve => pending.push({request,signal:options.signal,constraint,resolve}));
+    },
+  });
+  return {agent:createChatAgent(()=>make(cloudPlans),180_000,'in_cloud'),outfits:createOutfitService(()=>make(cloudOutfits),{expectedSource:'in_cloud',excludePersonalData:true})};
+};
 const photoRequests: { input: Parameters<PhotoTaggingService['analyzePhoto']>[0]; resolve: (value: Awaited<ReturnType<PhotoTaggingService['analyzePhoto']>>) => void }[] = [];
 const weatherRequests: string[] = [];
 let forecastOverride: { min: number; max: number } | null = null;
@@ -70,14 +90,15 @@ const controlled = new Proxy(repository, { get(target, key) {
   };
   const value = Reflect.get(target, key); return typeof value === 'function' ? value.bind(target) : value;
 } });
-Object.assign(window, { chatQA: { repository, plans, outfits, photoRequests, weatherRequests,
+Object.assign(window, { chatQA: { repository, plans, outfits, cloudPlans, cloudOutfits, cloudUnavailable(value: boolean) { cloudUnavailable = value; }, photoRequests, weatherRequests,
+  cloudFailure(prepare: CloudErrorCode | null, generate: CloudErrorCode | null) { cloudPrepareFailure=prepare;cloudGenerateFailure=generate; },
   stylingRequests, tryOnRequests, liveObjectUrls,
   enableTryOn(value: boolean) { tryOnEnabled = value; }, tryOnCounts() { return { initialized: tryOnInitializations, attested }; },
   route(value: string) { nextRoute=value; },
   failWear(value: boolean) { failWear = value; }, holdWear(value: boolean) { holdWear = value; }, releaseWear() { releaseWear?.(); },
   forecast(min: number, max: number) { forecastOverride = { min, max }; },
   failWeather(value: boolean) { failWeather = value; }, failSave(value: boolean) { failSave = value; } } });
-createRoot(document.getElementById('root')!).render(<StrictMode><AssistantWorkspace repository={controlled}
+createRoot(document.getElementById('root')!).render(<StrictMode><AssistantWorkspace cloudFallback={new URLSearchParams(location.search).has('cloud') ? cloudFallback : undefined} repository={controlled}
   agent={createChatAgent(() => client(plans))} outfits={createOutfitService(() => client(outfits))}
   styling={createStylingService(() => client(stylingRequests))} tryOn={tryOn}
   photos={{ analyzePhoto: input => new Promise(resolve => photoRequests.push({ input, resolve })) }} weather={weather} /></StrictMode>);

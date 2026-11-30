@@ -1,0 +1,24 @@
+# CLI upload allowlist. Only the build inputs below may leave this checkout.
+*
+!package.json
+!package-lock.json
+!.nvmrc
+!index.html
+!tsconfig.json
+!vite.config.ts
+!vercel.json
+!src
+!src/**
+!public
+!public/**
+!scripts
+scripts/*
+!scripts/check-deployment.mjs
+# Defense in depth for accidental files inside allowed directories.
+**/.env*
+**/*.pem
+**/*.key
+**/*service-account*.json
+**/*serviceAccount*.json
+**/AGENTS.md
+**/SKILL.md

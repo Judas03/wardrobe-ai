@@ -2,13 +2,14 @@ import type { Garment, OutfitRequest } from '../domain/index.js';
 
 type DescribedGarment = Pick<Garment, 'label' | 'tags'>;
 export function garmentDetails(garment: DescribedGarment) {
-  const description = [garment.label, ...garment.tags.styles, garment.tags.pattern ?? ''].join(' ').toLowerCase();
+  const description = [garment.label, ...garment.tags.styles, garment.tags.pattern ?? ''].join(' ').toLowerCase()
+    .replace(/\bswear pants?\b|\bsweat pants\b/g, 'sweatpants');
   const longSleeves = /\blong[ -]sleeve[ds]?\b/.test(description);
   const shortSleeves = !longSleeves && /\b(?:short[ -]sleeve[ds]?|sleeveless|t[ -]?shirt|tee|tank(?: top)?)\b/.test(description);
   const graphic = /\b(?:graphic|printed|print|logo)\b/.test(description);
   const casual = /\b(?:casual|streetwear|graphic|t[ -]?shirt|tee|hoodie|jeans|denim|sneakers?|trainers?)\b/.test(description);
   const smart = /\b(?:formal|business|tailored|dress pants|dress trousers|dress shoes|suit trousers|suit jacket)\b/.test(description);
-  const sporty = /\b(?:sportswear|athletic|gym|running|workout)\b/.test(description);
+  const sporty = /\b(?:sportswear|athletic|gym|running|workout|sweatpants|joggers?|track pants)\b/.test(description);
   return {
     // These are explicit text cues, never inferred from photos, fit or fabric.
     graphic, shortSleeves, longSleeves,

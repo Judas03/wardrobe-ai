@@ -87,7 +87,7 @@ try {
   await b.click('Delete all my data'); await b.click('Delete everything');
   await b.until(`!document.querySelector('.stylist-settings').open && !!document.querySelector('.stylist-welcome')`);
   assert.equal(await stored(), null);
-  assert.equal(await b.evaluate(`document.querySelector('.stylist-welcome h1').textContent`), 'What’s the plan today?');
+  assert.equal(await b.evaluate(`document.querySelector('.stylist-welcome h1').textContent`), 'Your clothes. Your next outfit.');
   assert.deepEqual(b.exceptions, []); assert.equal(b.external.size, 0);
   checks.push('Delete everything clears IndexedDB profile and in-memory greeting; no external requests or browser exceptions');
   await mkdir('.local/personalization-browser', { recursive: true });

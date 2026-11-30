@@ -1,10 +1,7 @@
-import { z } from 'zod';
-import { townSchema } from '../../weather/weather.js';
+import { uiSettingsSchema as schema, type UiSettings } from '../../domain/uiSettings.js';
+export type { UiSettings } from '../../domain/uiSettings.js';
 
 export const UI_SETTINGS_KEY = 'wardrobe-ui-settings-v1';
-const schema = z.object({ schemaVersion: z.literal(1), town: townSchema.nullable(),
-  theme: z.enum(['system', 'light', 'dark']) });
-export type UiSettings = z.infer<typeof schema>;
 export type Theme = UiSettings['theme'];
 export const defaultUiSettings: UiSettings = { schemaVersion: 1, town: null, theme: 'system' };
 type SettingsStorage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;

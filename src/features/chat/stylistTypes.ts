@@ -5,7 +5,7 @@ import type { Town, WeatherDay, WeatherService } from '../../weather/weather.js'
 import type { StylingService } from '../../ai/stylingGuide.js';
 import type { TryOnService } from '../../ai/tryOn.js';
 
-export interface StylistServices { agent: ChatAgent; outfits: OutfitService; photos: PhotoTaggingService; weather: WeatherService; styling?: StylingService; tryOn?: TryOnService }
+export interface StylistServices { cloudFallback?: import('../../ai/cloudFallback.js').CloudFallbackFactory; agent: ChatAgent; outfits: OutfitService; photos: PhotoTaggingService; weather: WeatherService; styling?: StylingService; tryOn?: TryOnService }
 export interface StylistProps extends StylistServices { repository: WardrobeRepositoryV1 }
 export type ClothingStatus = 'AVAILABLE' | 'LAUNDRY' | 'UNAVAILABLE';
 export const statusLabels = { AVAILABLE: 'Ready to wear', LAUNDRY: 'In the laundry', UNAVAILABLE: 'Not available', WEARING: 'Wearing' } as const;
@@ -25,8 +25,9 @@ export type Confirmation = { kind: 'AVAILABILITY'; garment: Garment; status: Clo
   | { kind: 'DELETE'; garment: Garment };
 export interface PendingLocation {
   kind: 'OUTFIT' | 'WEATHER'; occasion?: string; preferences?: string; day: WeatherDay; time?: string;
+  requiredGarmentIds?: OutfitRequest['requiredGarmentIds'];
 }
-export type LocationAction = Extract<ChatAction, { action: 'OUTFIT' | 'WEATHER' }>;
+export type LocationAction = Extract<ChatAction, { action: 'OUTFIT' | 'WEATHER' }> & { requiredGarmentIds?: OutfitRequest['requiredGarmentIds'] };
 export interface StylistState {
   context: ChatContext; town: Town | null;
 }

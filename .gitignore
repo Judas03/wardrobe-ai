@@ -1,5 +1,6 @@
 node_modules/
 dist/
+.vercel/
 coverage/
 .local/
 .agents/
@@ -46,3 +47,5 @@ test-results/
 # Internal notes and local-only material
 docs/internal/
 private/
+.vercel
+.env*

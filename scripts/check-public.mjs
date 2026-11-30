@@ -1,11 +1,17 @@
-// Check the complete staged tree. Never print matched credential values.
+// Check staged publication by default, or current work with --working-tree.
+// Never print matched credential values. Known demo JPEGs require manifest hashes.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { readFileSync, readdirSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 
 const git = (...args) => execFileSync('git', args, { encoding: 'utf8', maxBuffer: 32 * 1024 * 1024 });
-const files = git('ls-files', '-z').split('\0').filter(Boolean);
-const allowedRoot = /^(?:src\/|tests\/|scripts\/|public\/|docs\/|\.github\/workflows\/|(?:README\.md|LICENSE|\.gitignore|\.nvmrc|\.env\.example|index\.html|package(?:-lock)?\.json|tsconfig\.json|vite\.config\.ts|vitest\.config\.ts)$)/;
+const working = process.argv.includes('--working-tree');
+const files = [...new Set(git('ls-files', ...(working ? ['--cached', '--others', '--exclude-standard'] : []), '-z').split('\0').filter(Boolean))];
+const bytes = file => working ? readFileSync(file) : execFileSync('git', ['show', ':' + file], { maxBuffer: 32 * 1024 * 1024 });
+let demo = [];
+try { demo = JSON.parse(bytes('public/demo-wardrobe/manifest.json').toString('utf8')).items; } catch { /* No approved demo assets. */ }
+const allowedRoot = /^(?:src\/|tests\/|scripts\/|public\/|docs\/|\.github\/workflows\/|(?:README\.md|LICENSE|\.gitignore|\.vercelignore|vercel\.json|\.nvmrc|\.env\.example|index\.html|package(?:-lock)?\.json|tsconfig\.json|vite\.config\.ts|vitest\.config\.ts)$)/;
 const privatePath = /(?:^|\/)(?:\.local|\.agents|\.codex|\.aws|\.ssh|node_modules|dist|coverage|uploads|exports|screenshots|recordings|private|internal)(?:\/|$)|(?:^|\/)agents?\.md$|\.(?:pem|key|p12|pfx|jks|keystore|har|db|sqlite\w*|log)$/i;
 const patterns = [
   ['private key', /-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----/],
@@ -35,8 +41,17 @@ for (const file of files) {
   if (!allowedRoot.test(file) || privatePath.test(file) || /(?:^|\/)\.env(?:\.|$)/.test(file) && file !== '.env.example') {
     findings.push(`${file}: private or unapproved path`); continue;
   }
-  const data = git('show', ':' + file);
-  if (data.includes('\0')) findings.push(`${file}: binary content needs explicit review`);
+  let buffer;
+  try { buffer = bytes(file); } catch { findings.push(`${file}: could not read file; remove deleted paths from the index before publication`); continue; }
+  if (buffer.includes(0)) {
+    const entry = demo.find(item => file === `public/demo-wardrobe/${item.file}`);
+    if (!entry || !/^public\/demo-wardrobe\/[a-z0-9-]+\.jpg$/.test(file) || entry.visualReview !== 'single-item-no-person'
+      || !entry.source?.url?.startsWith('https://') || !entry.source?.license
+      || createHash('sha256').update(buffer).digest('hex') !== entry.sha256
+      || buffer[0] !== 0xff || buffer[1] !== 0xd8 || buffer.length > 2 * 1024 * 1024) findings.push(`${file}: binary content needs explicit review`);
+    continue;
+  }
+  const data = buffer.toString('utf8');
   for (const [label, pattern] of patterns) if (pattern.test(data)) findings.push(`${file}: ${label}`);
   if (localValues.some(value => data.includes(value))) findings.push(`${file}: matches private local configuration`);
 }
@@ -45,4 +60,4 @@ for (const file of ['.env.local', '.local/qa/report.json', '.agents/skills/examp
 }
 if (findings.length) console.error(findings.join('\n'));
 assert.equal(findings.length, 0, 'Public tree check failed; values are intentionally redacted');
-console.log(`PASS: ${files.length} staged files; no matched private values, restricted paths or embedded personal artifacts. Manual review is still required.`);
+console.log(`PASS: ${files.length} ${working ? 'working-tree' : 'staged'} files; no matched private values, restricted paths or embedded personal artifacts. Demo JPEGs match reviewed manifest hashes. Manual review is still required.`);

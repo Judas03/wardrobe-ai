@@ -3,6 +3,7 @@ import { getToken, initializeAppCheck, ReCaptchaEnterpriseProvider } from 'fireb
 import { getAI, getGenerativeModel, GoogleAIBackend, InferenceMode, ResponseModality } from 'firebase/ai';
 import { browserFirebaseConfig, developmentAppCheckEnabled } from './browserConfig.js';
 import { TRY_ON_MODELS, TryOnError, type TryOnClient } from './tryOn.js';
+import { limitRequest } from '../security/requestLimits.js';
 
 export function browserTryOnConfiguration() {
   const model = import.meta.env.VITE_FIREBASE_TRY_ON_MODEL?.trim() ?? '';
@@ -28,7 +29,10 @@ export function getFirebaseTryOnClient(): TryOnClient {
   }, { timeout: 90_000 });
   client = {
     async verifyAppCheck() { try { await getToken(appCheck); } catch { throw new TryOnError('APP_CHECK'); } },
-    generate: (request, options) => model.generateContent(request, options),
+    async generate(request, options) {
+      await limitRequest(['cloud', 'image'], options.signal);
+      return model.generateContent(request, options);
+    },
   };
   return client;
 }

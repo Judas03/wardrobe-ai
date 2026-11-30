@@ -1,4 +1,5 @@
 import type { PhotoTaggingService } from '../domain/index.js';
+import { RequestLimitError } from '../security/requestLimits.js';
 
 type Outcome = Awaited<ReturnType<PhotoTaggingService['analyzePhoto']>>;
 type ContractError = Extract<Outcome, { ok: false }>['error'];
@@ -10,6 +11,7 @@ export class PhotoAIError extends Error {
 }
 
 export function safePhotoError(error: unknown): PhotoAnalysisError {
+  if (error instanceof RequestLimitError) return { code: 'INFERENCE_FAILED', message: error.message };
   if (error instanceof PhotoAIError) return { code: error.code, message: error.message };
   // Inspect locally for classification; never return, log or retain raw SDK errors.
   const value = error as { code?: unknown; message?: unknown; status?: unknown } | null;

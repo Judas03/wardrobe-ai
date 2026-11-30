@@ -28,7 +28,7 @@ export function useUiSettings() {
   useLayoutEffect(() => {
     document.documentElement.dataset.theme = resolvedTheme;
     document.documentElement.style.colorScheme = resolvedTheme;
-    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', resolvedTheme === 'dark' ? '#18161e' : '#fbfafc');
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', resolvedTheme === 'dark' ? '#171c19' : '#fcfbf6');
   }, [resolvedTheme]);
 
   function update(patch: Partial<Pick<UiSettings, 'town' | 'theme'>>) {
@@ -37,6 +37,7 @@ export function useUiSettings() {
     try { saved = writeUiSettings(window.localStorage, next); } catch { /* Storage may be blocked. */ }
     current.current = next; setSettings(next);
     setSettingsError(saved ? '' : 'These settings apply to this visit, but this browser couldn’t save them for next time.');
+    return saved;
   }
   function resetSettings() {
     let cleared = false;
@@ -46,6 +47,7 @@ export function useUiSettings() {
     return cleared;
   }
   return { town: settings.town, theme: settings.theme, resolvedTheme, settingsError, resetSettings,
+    restoreSettings: (value: UiSettings) => update({ town: value.town, theme: value.theme }),
     saveTown: (town: Town | null) => update({ town }),
     rememberFirstTown: (town: Town) => { if (!current.current.town) update({ town }); },
     setTheme: (theme: Theme) => update({ theme }) };

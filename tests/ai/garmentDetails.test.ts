@@ -6,6 +6,14 @@ it('keeps generic pant style unknown and never infers fit/fabric from color/cate
   expect(garmentDetails(item)).toMatchObject({ style: 'unknown', bottomShape: 'trousers' });
   expect(garmentDetails(item)).not.toHaveProperty('fit'); expect(garmentDetails(item)).not.toHaveProperty('fabric');
 });
+it.each(['swear pant', 'sweat pants', 'sweatpants', 'Grey joggers', 'Black track pants'])('recognizes the saved sporty bottom %s as a companion for a graphic tee', label => {
+  const top = { ...garment(ids.top, 'TOP'), label: 'White graphic t-shirt' };
+  const pants = { ...garment(ids.bottom, 'BOTTOM'), label };
+  const formal = { ...garment(ids.dress, 'BOTTOM'), label: 'Tailored trousers' };
+  expect(garmentDetails(pants).style).toBe('sporty');
+  expect(preferredBottoms(top, [formal, pants], { occasion: 'Working out' })).toEqual([pants]);
+  expect(pants.label).toBe(label);
+});
 it('prefers reviewed casual supporting pieces for a graphic tee while honoring requested contrast', () => {
   const top = { ...garment(ids.top, 'TOP'), label: 'White graphic tee' };
   const formal = { ...garment(ids.bottom, 'BOTTOM'), label: 'Tailored dress trousers' };

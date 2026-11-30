@@ -1,6 +1,6 @@
 .piece-dialog { margin: auto; padding: 0; width: 720px; max-width: calc(100vw - 32px); max-height: 88dvh; border: 1px solid var(--line); border-radius: 24px; background: var(--surface); color: var(--ink); overflow: hidden; }
 .piece-dialog[open] { display: flex; flex-direction: column; }
-.piece-dialog::backdrop { background: #15101999; backdrop-filter: blur(4px); }
+.piece-dialog::backdrop { background: #151b1699; backdrop-filter: blur(4px); }
 .piece-dialog-header { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 15px 18px 10px 26px; flex-shrink: 0; }
 .piece-dialog-header > span { font-size: 12px; color: var(--muted); }
 .piece-dialog-body { padding: 8px 26px 26px; overflow-y: auto; overscroll-behavior: contain; }

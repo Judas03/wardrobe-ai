@@ -23,6 +23,13 @@ function environment() {
 afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); vi.clearAllMocks(); vi.resetModules(); });
 
 describe('Firebase adapter setup (mocked SDK; no cloud access)', () => {
+  it('blocks an exhausted shared cloud budget before calling the model', async () => {
+    environment();
+    vi.stubGlobal('localStorage', { getItem: () => JSON.stringify({ cloud: Array(6).fill(Date.now()) }), setItem: vi.fn() });
+    const { getFirebasePhotoClient } = await import('../../src/ai/firebaseClient.js');
+    await expect(getFirebasePhotoClient().generate({ contents: [] }, {})).rejects.toThrow('Too many requests');
+    expect(sdk.getGenerativeModel.mock.results[0].value.generateContent).not.toHaveBeenCalled();
+  });
   it('initializes lazily, configures cloud-only and reuses its client', async () => {
     environment();
     const { getFirebasePhotoClient } = await import('../../src/ai/firebaseClient.js');

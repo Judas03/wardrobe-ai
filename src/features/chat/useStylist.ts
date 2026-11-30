@@ -1,10 +1,14 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { canEscalate, CLOUD_UNAVAILABLE_MESSAGE, type CloudTextReview, type ReviewCloudText } from '../../ai/cloudFallback.js';
+import { cloudFailureMessage } from '../../ai/cloudErrors.js';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ChatContext } from '../../ai/chatAgent.js';
-import { activeClothingMentions, type ClothingMention } from '../../ai/clothingMentions.js';
+import { activeClothingMentions, withoutClothingMentions, type ClothingMention } from '../../ai/clothingMentions.js';
 import { outfitErrorMessages } from '../../ai/outfitRecommendations.js';
-import { continueOutfitFollowup, pendingOutfitRequest } from '../../ai/outfitFollowup.js';
+import { continueOutfitFollowup, focusedOutfitRequest, pendingOutfitRequest, outfitRequestFromText, explicitTemperatureC } from '../../ai/outfitFollowup.js';
+import { changesOutfitTopic, explicitOutfitAdjustment, referencesEarlierChat, wardrobeSelectionFollowup } from '../../ai/chatIntent.js';
 import { reviewedTagsSchema, validateOutfitProposal, type Garment, type OutfitProposal, type OutfitRating, type OutfitRequest, type OutfitWeatherContext, type WearHistoryEntry, type WearRecord, type WardrobeRepositoryV1 } from '../../domain/index.js';
 import { preparePhoto } from '../wardrobe/preparePhoto.js';
+import { loadDemoWardrobe } from '../wardrobe/demoWardrobe.js';
 import { getRepositoryErrorMessage } from '../wardrobe/errorMessages.js';
 import { forecastTemperature, townLabel, type Town } from '../../weather/weather.js';
 import { autoLabel } from './autoLabel.js';
@@ -12,9 +16,26 @@ import { useUiSettings } from './useUiSettings.js';
 import { usePersonalProfile } from './usePersonalProfile.js';
 import { readSavedChat, writeSavedChat, SAVED_CHAT_LIMIT } from './savedChat.js';
 import { statusLabels, type Confirmation, type LocationAction, type Message, type PendingLocation, type PhotoDraft, type StylistProps } from './stylistTypes.js';
+import type { LocalDataExportV1 } from '../../domain/index.js';
 
-export function useStylist({ repository, agent, outfits, photos, weather }: StylistProps) {
+export function useStylist({ repository, agent, outfits, photos, weather, cloudFallback }: StylistProps) {
+  const [cloudReview, setCloudReview] = useState<(CloudTextReview & { decide(approved: boolean): void }) | null>(null);
+  const reviewCloud = useCallback<ReviewCloudText>((payload, signal) => new Promise(resolve => {
+    if (signal.aborted) { resolve(false); return; }
+    let finished = false;
+    const decide = (approved: boolean) => {
+      if (finished) return;
+      finished = true; clearTimeout(timer); signal.removeEventListener('abort', abort);
+      setCloudReview(null); resolve(approved && !signal.aborted);
+    };
+    const abort = () => decide(false);
+    const timer = setTimeout(() => decide(false), 60_000);
+    signal.addEventListener('abort', abort, { once: true });
+    setCloudReview({ ...payload, decide });
+  }), []);
+  const cloud = useMemo(() => cloudFallback?.(reviewCloud), [cloudFallback, reviewCloud]);
   const [garments, setGarments] = useState<readonly Garment[]>([]);
+  const [wardrobeReady, setWardrobeReady] = useState(false);
   const [wearHistory, setWearHistory] = useState<readonly WearHistoryEntry[]>([]);
   const [wearConfirmation, setWearConfirmation] = useState<OutfitProposal | null>(null);
   const [finishReview, setFinishReview] = useState<WearRecord | null>(null);
@@ -46,7 +67,7 @@ export function useStylist({ repository, agent, outfits, photos, weather }: Styl
   const ready = useRef(false);
   const lastOutfit = useRef<ChatContext['lastOutfit']>(
     [...messages].reverse().flatMap(message => message.outfits?.output.kind === 'OUTFITS' ? message.outfits.output.proposals.slice(0, 1).map(proposal => ({
-      occasion: proposal.request.occasion, ...(proposal.request.preferences ? { preferences: proposal.request.preferences } : {}), ...(proposal.request.time ? { time: proposal.request.time } : {}),
+      occasion: proposal.request.occasion, ...(proposal.request.temperatureC !== undefined ? { temperatureC: proposal.request.temperatureC } : {}), ...(proposal.request.requiredGarmentIds ? { requiredGarmentIds: proposal.request.requiredGarmentIds } : {}), ...(proposal.request.preferences ? { preferences: proposal.request.preferences } : {}), ...(proposal.request.time ? { time: proposal.request.time } : {}),
     })) : [])[0],
   );
   const draftUrl = useRef<string | null>(null);
@@ -81,7 +102,7 @@ export function useStylist({ repository, agent, outfits, photos, weather }: Styl
     try {
       const [result, history] = await Promise.all([repository.listGarments(), repository.listWearHistory()]);
       if (!mounted.current || read !== readSequence.current) return;
-      if (result.ok) setGarments(result.value);
+      if (result.ok) { setGarments(result.value); setWardrobeReady(true); }
       else setError('Your wardrobe couldn’t be loaded. Please reload and try again.');
       if (history.ok) setWearHistory(history.value);
       else setError('Your outfit history couldn’t be loaded. Please reload before changing what you’re wearing.');
@@ -105,7 +126,7 @@ export function useStylist({ repository, agent, outfits, photos, weather }: Styl
 
   async function run(label: string, work: (signal: AbortSignal, check: () => void) => Promise<void>) {
     if (writing.current) return;
-    cancel(); setBusy(label); setError('');
+    cancel(); setBusy(label); setError(''); setTechnicalError('');
     const controller = new AbortController(); active.current = controller;
     const epoch = sequence.current;
     const check = () => { if (!mounted.current || epoch !== sequence.current || controller.signal.aborted) throw new DOMException('Cancelled', 'AbortError'); };
@@ -117,22 +138,30 @@ export function useStylist({ repository, agent, outfits, photos, weather }: Styl
   async function generateOutfits(request: OutfitRequest, signal: AbortSignal, check: () => void, weatherContext?: OutfitWeatherContext, allowClarification = false) {
     setOutfitRetry(null); setCanSkipWeather(false);
     setBusy('Putting an outfit together…');
-    const prepared = await outfits.prepare({ signal }); check();
-    if (!prepared.ok) { setError('The local stylist couldn’t finish preparing. Return to this tab and choose Try again.'); setOutfitRetry({ request, weather: weatherContext, allowClarification }); setTechnicalError(prepared.error.message); return; }
-    const result = await outfits.recommend({ repository, request: { ...request, ...(weatherContext ? { weather: weatherContext } : {}) }, signal, allowClarification }); check();
+    let service = outfits;
+    let prepared = await service.prepare({ signal }); check();
+    if (!prepared.ok && cloud && canEscalate(prepared.error.code)) { service = cloud.outfits; prepared = await service.prepare({ signal }); check(); }
+    if (!prepared.ok) { setError(service === cloud?.outfits ? cloudFailureMessage(prepared.error) : CLOUD_UNAVAILABLE_MESSAGE); setOutfitRetry({ request, weather: weatherContext, allowClarification }); setTechnicalError(prepared.error.message); return; }
+    let result = await service.recommend({ repository, request: { ...request, ...(weatherContext ? { weather: weatherContext } : {}) }, signal, allowClarification }); check();
+    if (!result.ok && service === outfits && cloud && canEscalate(result.error.code)) {
+      const cloudReady = await cloud.outfits.prepare({ signal }); check();
+      service = cloud.outfits;
+      result = cloudReady.ok ? await cloud.outfits.recommend({ repository, request: { ...request, ...(weatherContext ? { weather: weatherContext } : {}) }, signal, allowClarification }) : cloudReady;
+      check();
+    }
     if (!result.ok) {
-      setError(result.error.code === 'NO_OUTFIT' ? 'I need a ready-to-wear top and bottom, or a one-piece. Add a photo to get started.'
-        : ['NO_SUITABLE_SHOES', 'UNSUITABLE_CONTEXT'].includes(result.error.code) ? result.error.message
+      setError(service === cloud?.outfits ? cloudFailureMessage(result.error) : canEscalate(result.error.code) ? CLOUD_UNAVAILABLE_MESSAGE : ['NO_OUTFIT', 'NO_SUITABLE_SHOES', 'UNSUITABLE_CONTEXT', 'REQUIRED_PIECE_UNAVAILABLE', 'REQUIRED_PIECE_CONFLICT'].includes(result.error.code) ? result.error.message
+        : result.error.code === 'INVALID_RESPONSE' ? 'I couldn’t find a suitable combination this time. Try again or review your ready-to-wear pieces.'
         : result.error.code === 'STALE_WARDROBE' ? 'Your wardrobe changed while I was choosing. Ask me again for a fresh outfit.'
-        : result.error.code === 'STALE_PROFILE' ? result.error.message
+        : ['STALE_PROFILE', 'RATE_LIMITED'].includes(result.error.code) ? result.error.message
         : 'I couldn’t finish that selection. Please try again.');
-      if (!['NO_OUTFIT', 'NO_SUITABLE_SHOES', 'UNSUITABLE_CONTEXT', 'STALE_WARDROBE', 'STALE_PROFILE', 'CANCELLED'].includes(result.error.code)) setOutfitRetry({ request, weather: weatherContext, allowClarification });
+      if (!['NO_OUTFIT', 'NO_SUITABLE_SHOES', 'UNSUITABLE_CONTEXT', 'REQUIRED_PIECE_UNAVAILABLE', 'REQUIRED_PIECE_CONFLICT', 'STALE_WARDROBE', 'STALE_PROFILE', 'CANCELLED'].includes(result.error.code)) setOutfitRetry({ request, weather: weatherContext, allowClarification });
       setTechnicalError(result.error.message || outfitErrorMessages[result.error.code]); return;
     }
     setLastSource(result.value.inferenceSource); setPendingLocation(null); setTownChoices([]);
-    lastOutfit.current = { occasion: request.occasion, ...(request.preferences ? {preferences:request.preferences} : {}), ...(request.time ? {time:request.time} : {}) };
+    lastOutfit.current = { occasion: request.occasion, ...(request.temperatureC !== undefined ? { temperatureC: request.temperatureC } : {}), ...(request.requiredGarmentIds ? { requiredGarmentIds: request.requiredGarmentIds } : {}), ...(request.preferences ? {preferences:request.preferences} : {}), ...(request.time ? {time:request.time} : {}) };
     if (result.value.output.kind === 'CLARIFICATION') say(result.value.output.question, { outfitFollowup: { ...request, ...(weatherContext ? { weather: weatherContext } : {}) } });
-    else say('Here’s what I’d put together.', { outfits: result.value, weather: weatherContext });
+    else say(['Here’s what I’d put together.', ...(result.value.notes ?? [])].join('\n\n'), { outfits: result.value, weather: weatherContext });
   }
 
   async function useTown(chosen: Town, pending: PendingLocation, signal: AbortSignal, check: () => void) {
@@ -142,16 +171,16 @@ export function useStylist({ repository, agent, outfits, photos, weather }: Styl
     setForecast(result.value);
     setCanSkipWeather(false);
     if (pending.kind === 'WEATHER') { say(`${chosen.name}${result.value.localTime ? ` at ${result.value.localTime}` : ''}: ${result.value.summary.toLowerCase()}, ${forecastTemperature(result.value)}.`, { weather: result.value }); setPendingLocation(null); }
-    else await generateOutfits({ occasion: pending.occasion!, ...(pending.preferences ? { preferences: pending.preferences } : {}), ...(pending.time ? { time: pending.time } : {}) }, signal, check, result.value);
+    else await generateOutfits({ occasion: pending.occasion!, ...(pending.requiredGarmentIds ? { requiredGarmentIds: pending.requiredGarmentIds } : {}), ...(pending.preferences ? { preferences: pending.preferences } : {}), ...(pending.time ? { time: pending.time } : {}) }, signal, check, result.value);
   }
 
   async function locationAction(action: LocationAction, signal: AbortSignal, check: () => void) {
     const pending: PendingLocation = { kind: action.action, day: action.day, ...(action.time ? { time: action.time } : {}),
-      ...(action.action === 'OUTFIT' ? { occasion: action.occasion, ...(action.preferences ? { preferences: action.preferences } : {}) } : {}) };
+      ...(action.action === 'OUTFIT' ? { occasion: action.occasion, ...(action.requiredGarmentIds ? { requiredGarmentIds: action.requiredGarmentIds } : {}), ...(action.preferences ? { preferences: action.preferences } : {}) } : {}) };
     setPendingLocation(pending); setTownChoices([]);
     setCanSkipWeather(action.action === 'OUTFIT' && !action.skipWeather);
     if (action.action === 'OUTFIT' && action.skipWeather) {
-      await generateOutfits({ occasion: action.occasion, ...(action.preferences ? { preferences: action.preferences } : {}), ...(action.time ? { time: action.time } : {}) }, signal, check);
+      await generateOutfits({ occasion: action.occasion, ...(action.requiredGarmentIds ? { requiredGarmentIds: action.requiredGarmentIds } : {}), ...(action.preferences ? { preferences: action.preferences } : {}), ...(action.time ? { time: action.time } : {}) }, signal, check);
       return;
     }
     const query = action.town?.trim().toLowerCase();
@@ -175,11 +204,32 @@ export function useStylist({ repository, agent, outfits, photos, weather }: Styl
     const followup = pendingOutfitRequest([...messages, ...(append ? [{ role: 'user' as const, text: input, mentions: currentMentions }] : [])]);
     const resumed = continueOutfitFollowup(input, followup, turns.at(-1)?.mentions);
     if (append) setMessages(value => [...value, { id: crypto.randomUUID(), role: 'user' as const, text: input, ...(currentMentions.length ? { mentions: currentMentions } : {}) }].slice(-SAVED_CHAT_LIMIT));
+    const specified = outfitRequestFromText(withoutClothingMentions(input, currentMentions));
     await run(ready.current ? 'Thinking…' : 'Getting your stylist ready…', async (signal, check) => {
+      if (specified?.temperatureC !== undefined) {
+        const listed = await repository.listGarments(); check();
+        if (!listed.ok) { setError('Your wardrobe couldn’t be read. Please try again.'); return; }
+        const focus = focusedOutfitRequest(input, currentMentions, listed.value, selectedGarmentId);
+        await generateOutfits({ ...specified, ...(focus?.requiredGarmentIds ? { requiredGarmentIds: focus.requiredGarmentIds } : {}) }, signal, check);
+        return;
+      }
+      const adjustment = lastOutfit.current;
+      if (adjustment?.temperatureC !== undefined && explicitOutfitAdjustment(input)) {
+        await generateOutfits({ ...adjustment, temperatureC: explicitTemperatureC(input) ?? adjustment.temperatureC,
+          preferences: [adjustment.preferences?.slice(0, 260), `Current adjustment: ${input.slice(0, 300)}`].filter(Boolean).join(' ') }, signal, check);
+        return;
+      }
       if (resumed) { await generateOutfits(resumed, signal, check, resumed.weather, false); return; }
+      let planner = agent;
       if (!ready.current) {
         const result = await agent.prepare(signal, value => { if (!signal.aborted) setBusy(`Getting ready… ${Math.round(value * 100)}%`); }); check();
-        if (!result.ok) { setError(result.error.message); setChatRetry(input); return; } ready.current = true; setBusy('Thinking…');
+        if (!result.ok) {
+          if (!cloud || !canEscalate(result.error.code)) { setError(CLOUD_UNAVAILABLE_MESSAGE); setChatRetry(input); return; }
+          const cloudReady = await cloud.agent.prepare(signal); check();
+          if (!cloudReady.ok) { setError(cloudFailureMessage(cloudReady.error)); setTechnicalError(cloudReady.error.message); setChatRetry(input); return; }
+          planner = cloud.agent;
+        } else ready.current = true;
+        setBusy('Thinking…');
       }
       const [current, history] = await Promise.all([repository.listGarments(), repository.listWearHistory()]); check();
       if (!current.ok || !history.ok) { setError('Your wardrobe couldn’t be read. Please try again.'); return; }
@@ -189,16 +239,35 @@ export function useStylist({ repository, agent, outfits, photos, weather }: Styl
       const activeWears = history.value.filter(entry => entry.wear.finishedAt === null);
       const previous = followup ?? lastOutfit.current;
       const context: ChatContext = { town: town ? townLabel(town) : null, pending: pendingLocation, selectedGarmentId, ...(followup ? { awaitingOutfitClarification: true } : {}),
-        suggestedOutfitCount: proposals.length, activeWearCount: activeWears.length, ...(previous ? { lastOutfit: { occasion: previous.occasion, ...(previous.preferences ? { preferences: previous.preferences } : {}), ...(previous.time ? { time: previous.time } : {}) } } : {}) };
-      const planned = await agent.plan({ turns, garments: current.value, context, signal }); check();
-      if (!planned.ok) { setError(`${planned.error.message} Return to this tab and choose Continue request to try again.`); ready.current = false; setChatRetry(input); return; }
+        suggestedOutfitCount: proposals.length, activeWearCount: activeWears.length, ...(previous ? { lastOutfit: { occasion: previous.occasion, ...(previous.temperatureC !== undefined ? { temperatureC: previous.temperatureC } : {}), ...(previous.requiredGarmentIds ? { requiredGarmentIds: previous.requiredGarmentIds } : {}), ...(previous.preferences ? { preferences: previous.preferences } : {}), ...(previous.time ? { time: previous.time } : {}) } } : {}) };
+      let planned = await planner.plan({ turns, garments: current.value, context, signal }); check();
+      if (!planned.ok && planner === agent && cloud && canEscalate(planned.error.code)) {
+        const prepared = await cloud.agent.prepare(signal); check();
+        planner = cloud.agent;
+        planned = prepared.ok ? await cloud.agent.plan({ turns, garments: current.value, context, signal }) : prepared;
+        check();
+      }
+      if (!planned.ok) { setError(planner === cloud?.agent ? cloudFailureMessage(planned.error) : canEscalate(planned.error.code) ? CLOUD_UNAVAILABLE_MESSAGE : planned.error.message); setTechnicalError(planned.error.message); ready.current = false; setChatRetry(input); return; }
       setLastSource(planned.value.inferenceSource);
       const action = planned.value.action;
-      if (action.action === 'REPLY') { say(action.text); return; }
+      const focus = focusedOutfitRequest(input, turns.at(-1)?.mentions ?? [], current.value, selectedGarmentId);
+      if (action.action === 'REPLY') { say(action.text, focus || specified ? { outfitFollowup: { ...(specified ?? focus!), ...(focus?.requiredGarmentIds ? { requiredGarmentIds: focus.requiredGarmentIds } : {}) } } : {}); return; }
       if (action.action === 'OUTFIT' || action.action === 'WEATHER') {
         // Retain the owner's actual activity/style words even if the argument
         // model generalizes 'business dinner' to merely 'dinner'.
-        const locationRequest = action.action === 'OUTFIT' ? { ...action, preferences: [action.preferences?.slice(0, 250), `Current request: ${input.slice(0, 320)}`].filter(Boolean).join(' ') } : action;
+        const continuingLocation = pendingLocation?.kind === 'OUTFIT' && !changesOutfitTopic(withoutClothingMentions(input, turns.at(-1)?.mentions));
+        const inherited = continuingLocation ? pendingLocation.requiredGarmentIds
+          : (explicitOutfitAdjustment(input) || referencesEarlierChat(input)) && !/\b(?:without|avoid|instead|rather than|don't use|do not use)\b/i.test(input) ? previous?.requiredGarmentIds : undefined;
+        const requiredGarmentIds = focus?.requiredGarmentIds ?? inherited;
+        // The model extracts location/time; the owner's explicit occasion and
+        // constraints remain authoritative. A model must not turn a first date
+        // into a gym request by inventing an occasion or preferences.
+        const ownedRequest = wardrobeSelectionFollowup(input) || explicitOutfitAdjustment(input) ? previous : specified;
+        const locationRequest = action.action === 'OUTFIT' ? { ...action,
+          ...(ownedRequest ? { occasion: ownedRequest.occasion } : {}),
+          ...(requiredGarmentIds ? { requiredGarmentIds } : {}), preferences: continuingLocation
+          ? [pendingLocation.preferences?.slice(0, 350), `Current request: ${input.slice(0, 200)}`].filter(Boolean).join(' ')
+          : [ownedRequest?.preferences?.slice(0, 270) ?? (specified ? '' : action.preferences?.slice(0, 200)), `Current request: ${input.slice(0, 320)}`].filter(Boolean).join(' ').slice(0, 600) } : action;
         await locationAction(locationRequest, signal, check); return;
       }
       setPendingLocation(null); setTownChoices([]);
@@ -236,7 +305,7 @@ export function useStylist({ repository, agent, outfits, photos, weather }: Styl
   function skipWeather() {
     if (!pendingLocation || pendingLocation.kind !== 'OUTFIT') return;
     const pending = pendingLocation;
-    void run('Putting an outfit together…', (signal, check) => generateOutfits({ occasion: pending.occasion!, ...(pending.preferences ? { preferences: pending.preferences } : {}), ...(pending.time ? { time: pending.time } : {}) }, signal, check));
+    void run('Putting an outfit together…', (signal, check) => generateOutfits({ occasion: pending.occasion!, ...(pending.requiredGarmentIds ? { requiredGarmentIds: pending.requiredGarmentIds } : {}), ...(pending.preferences ? { preferences: pending.preferences } : {}), ...(pending.time ? { time: pending.time } : {}) }, signal, check));
   }
   function retryOutfit() {
     if (!outfitRetry || busy) return;
@@ -362,6 +431,47 @@ export function useStylist({ repository, agent, outfits, photos, weather }: Styl
     } catch { if (mounted.current) setError('Your feedback couldn’t be saved. Please try again.'); return false; }
     finally { writing.current = false; if (mounted.current) setBusy(null); }
   }
+  async function loadDemo(): Promise<{ ok: boolean; message: string }> {
+    if (writing.current || busy) return { ok: false, message: 'Finish the current step first.' };
+    cancel(); writing.current = true; setBusy('Loading demo wardrobe…'); setError('');
+    try {
+      const result = await loadDemoWardrobe(repository, {
+        onProgress: (loaded, total) => {
+          if (mounted.current) setBusy(`Loading demo wardrobe (${loaded}/${total})…`);
+        },
+      });
+      if (!mounted.current) return { ok: false, message: '' };
+      if (!result.ok) { setError(result.error); return { ok: false, message: result.error }; }
+      clearOutfitRetry(); await refresh();
+      const { added, skipped, failed } = result.value;
+      const message = added > 0
+        ? `Added ${added} demo piece${added === 1 ? '' : 's'} to your wardrobe.${failed ? ` ${failed} could not be saved.` : ''}`
+        : `All ${skipped} demo pieces are already in your wardrobe.`;
+      say(message);
+      if (failed > 0) setError(`${failed} demo piece${failed === 1 ? '' : 's'} could not be saved. The other pieces remain in your wardrobe.`);
+      return { ok: true, message };
+    } catch {
+      const message = 'Demo clothes couldn’t be loaded. Please try again.';
+      if (mounted.current) { await refresh(); setError(`${message} Check your wardrobe for any pieces already saved.`); }
+      return { ok: false, message };
+    } finally { writing.current = false; if (mounted.current) setBusy(null); }
+  }
+  async function restoreBackup(backup: LocalDataExportV1): Promise<string> {
+    if (writing.current || busy || profileSettings.profileSaving) return 'Please wait for the current action to finish.';
+    cancel(); writing.current = true; setBusy('Restoring your wardrobe…');
+    try {
+      const result = await repository.importLocalData(backup);
+      if (!result.ok) return getRepositoryErrorMessage(result.error.code);
+      clearDraft(); clearOutfitRetry(); setMessages([]); setPendingLocation(null); setTownChoices([]);
+      setSelectedGarmentId(null); setFeedbackWearId(null); setForecast(null); setLastSource(null); setTechnicalError('');
+      ready.current = false; lastOutfit.current = undefined; agent.reset?.(); outfits.reset?.();
+      await Promise.all([refresh(), profileSettings.reloadProfile()]);
+      const settingsSaved = !backup.uiSettings || uiSettings.restoreSettings(backup.uiSettings);
+      return settingsSaved ? (backup.preferences?.personalProfile ? 'Your wardrobe and saved profile have been restored.' : 'Your wardrobe has been restored. This backup has no personalization profile.')
+        : 'Your wardrobe and profile were restored. Town and appearance apply to this visit, but couldn’t be saved. Keep your backup and allow browser storage.';
+    } catch { return 'The restore couldn’t finish. Check your wardrobe before trying again. Keep your backup file.'; }
+    finally { writing.current = false; if (mounted.current) setBusy(null); }
+  }
   async function deleteAll() {
     if (writing.current) return false;
     cancel(); clearDraft(); clearOutfitRetry(); setMessages([]); setPendingLocation(null); setTownChoices([]);
@@ -385,10 +495,10 @@ export function useStylist({ repository, agent, outfits, photos, weather }: Styl
   function clearChat() { if (writing.current) return; cancel(); clearDraft(); ready.current = false; lastOutfit.current = undefined; agent.reset?.(); outfits.reset?.(); setMessages([]); setPendingLocation(null); setTownChoices([]); setSelectedGarmentId(null); setFeedbackWearId(null); }
   function stop() { const sentPhoto = busy === 'Looking at your photo…'; cancel(); if (sentPhoto) setError('Stopped. A photo already sent may still be processed by Google.'); }
 
-  return { ...uiSettings, ...profileSettings, garments, wearHistory, wearConfirmation, finishReview, feedbackWearId, setFeedbackWearId,
+  return { ...uiSettings, ...profileSettings, garments, wardrobeReady, wearHistory, wearConfirmation, finishReview, feedbackWearId, setFeedbackWearId,
     activeWears: wearHistory.filter(entry => entry.wear.finishedAt === null), proposeWear, beginFinish, confirmWear, finishWear, saveFeedback, setWearConfirmation, setFinishReview,
-    messages, chatStorageError, busy, error, technicalError, confirmation, draft, forecast, pendingLocation, townChoices,
+    cloudReview, messages, chatStorageError, busy, error, technicalError, confirmation, draft, forecast, pendingLocation, townChoices,
     wardrobeOpen, selectedGarmentId, lastSource, canSkipWeather, canRetryOutfit: !!outfitRetry, canRetryChat: !!chatRetry, retryOutfit, retryChat, canCancel: !writing.current, setWardrobeOpen, setSelectedGarmentId,
     setDraft, setConfirmation, dismissError: () => setError(''), send, cancel: stop, selectPhoto, analyzePhoto, manualPhoto, savePhoto, confirmChange,
-    propose, chooseTown, skipWeather, askTown, deleteAll, clearChat, clearPhoto: () => { cancel(); clearDraft(); }, refresh };
+    propose, chooseTown, skipWeather, askTown, restoreBackup, deleteAll, loadDemo, clearChat, clearPhoto: () => { cancel(); clearDraft(); }, refresh };
 }

@@ -3,6 +3,7 @@ import { photoInputSchema, storedPhotoSchema, type OutfitProposal, type PhotoInp
 import { blobToBase64 } from '../storage/base64.js';
 import { bounded, OutfitError } from './outfitRecommendations.js';
 import { readSelectedOutfit, stylingCopy, validateStylingGuide, type StylingGuide } from './stylingGuide.js';
+import { RequestLimitError } from '../security/requestLimits.js';
 
 export const TRY_ON_MODELS = ['gemini-nano-banana-2.1', 'gemini-3.1-flash-image', 'gemini-3.1-flash-lite-image', 'gemini-3-pro-image'] as const;
 export const TRY_ON_MAX_GARMENTS = 6; // Conservative common reference/request budget.
@@ -28,6 +29,7 @@ export const tryOnMessages: Record<TryOnCode, string> = {
 };
 export class TryOnError extends Error { constructor(readonly code: TryOnCode) { super(tryOnMessages[code]); } }
 export function safeTryOnError(error: unknown): { code: TryOnCode; message: string } {
+  if (error instanceof RequestLimitError) return { code: 'QUOTA', message: error.message };
   let code: TryOnCode = 'GENERATION_FAILED';
   if (error instanceof TryOnError) code = error.code;
   else if (error instanceof OutfitError && ['CANCELLED', 'TIMEOUT', 'STALE_WARDROBE', 'STORAGE_UNAVAILABLE'].includes(error.code)) code = error.code as TryOnCode;

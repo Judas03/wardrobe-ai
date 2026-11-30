@@ -45,7 +45,7 @@ describe('on-device outfit inference with controlled transports', () => {
     ] }) } });
     await t.ready();
     const result = await t.run();
-    expect(result).toMatchObject({ ok: true, value: { output: { kind: 'OUTFITS', proposals: [{ reason: 'Blue alternative.' }, { reason: 'Red alternative.' }] } } });
+    expect(result).toMatchObject({ ok: true, value: { output: { kind: 'OUTFITS', proposals: [{ items: [{ garmentId: ids.top }, { garmentId: ids.bottom }] }, { items: [{ garmentId: ids.dress }, { garmentId: ids.bottom }] }] } } });
     const text = (t.generate.mock.calls[0][0].contents[0].parts[0] as { text: string }).text;
     const data = JSON.parse(text.split('\n\n').at(-1)!);
     expect(Object.keys(data.personalization)).toHaveLength(6);
@@ -54,7 +54,7 @@ describe('on-device outfit inference with controlled transports', () => {
     expect(JSON.stringify(result)).not.toContain('heightCm');
     expect(JSON.stringify(result)).not.toContain('weightKg');
     const explicit = await t.run({ request: { occasion: 'Dinner', preferences: 'red first' } });
-    expect(explicit).toMatchObject({ ok: true, value: { output: { proposals: [{ reason: 'Red alternative.' }, { reason: 'Blue alternative.' }] } } });
+    expect(explicit).toMatchObject({ ok: true, value: { output: { proposals: [{ items: [{ garmentId: ids.dress }, { garmentId: ids.bottom }] }, { items: [{ garmentId: ids.top }, { garmentId: ids.bottom }] }] } } });
   });
   it('stops before inference if saved preferences cannot be read', async () => {
     const t = setup(); t.repository.getPreferences = vi.fn<WardrobeRepositoryV1['getPreferences']>(async () => ({ ok: false, error: { code: 'STORAGE_UNAVAILABLE' } }));
@@ -287,8 +287,43 @@ it('explains unsuitable gym footwear before inference instead of suggesting flip
   expect(t.generate).not.toHaveBeenCalled();
 });
 
+it.each(['uuid', 'slots'])('rejects a model substitution of the owner’s required top through %s output', async format => {
+  const t = setup(); await t.ready();
+  const chosen = { ...top(), label: 'White graphic t-shirt' }, other = { ...garment(ids.dress, 'TOP'), label: 'Navy tee' };
+  t.replace([other, bottom(), chosen]);
+  const request = { occasion: 'Working out', requiredGarmentIds: [chosen.id] };
+  t.generate.mockImplementation(async () => ({ response: { inferenceSource: 'on_device', text: () => JSON.stringify({ kind: 'OUTFITS', outfits: [format === 'uuid'
+    ? { garmentIds: [other.id, ids.bottom], reason: 'Casual look.' }
+    : { top: 'G99', bottom: 'G1', reason: 'Casual look.' }] }) } }));
+  expect(await t.run({ request })).toMatchObject({ ok: false, error: { code: 'INVALID_RESPONSE' } });
+});
+
+it('binds the required piece into the grammar and short-reference request, then validates every alternative', async () => {
+  const t = setup(); await t.ready();
+  const chosen = { ...top(), label: 'White graphic t-shirt' };
+  t.replace([chosen, bottom(), garment(ids.dress, 'ONE_PIECE')]);
+  const request = { occasion: 'Working out', requiredGarmentIds: [chosen.id] };
+  const result = await t.run({ request });
+  expect(result).toMatchObject({ ok: true, value: { output: { proposals: [{ request: { requiredGarmentIds: [chosen.id] } }] } } });
+  const payload = JSON.parse((t.generate.mock.calls[0][0].contents[0].parts[0] as { text: string }).text.split('\n\n').at(-1)!);
+  expect(payload.request.requiredGarmentIds).toEqual(['G1']);
+  expect(payload.availableGarments.some((item: { tags: { category: string } }) => item.tags.category === 'ONE_PIECE')).toBe(false);
+  const constraint = t.generate.mock.calls[0][3] as { anyOf: { properties: { outfits: { items: { anyOf: { properties: { top: { enum: string[] } } }[] } } } }[] };
+  expect(constraint.anyOf[0].properties.outfits.items.anyOf[0].properties.top.enum).toEqual(['G1']);
+});
+
+it.each(['LAUNDRY', 'WEARING', 'UNAVAILABLE', 'deleted', 'conflict', 'two tops'])('reports required-piece %s before inference without substituting another top', async state => {
+  const t = setup(); await t.ready();
+  const chosen = { ...top(), label: state === 'conflict' ? 'Formal button-up shirt' : 'White graphic t-shirt' };
+  if (['LAUNDRY', 'WEARING', 'UNAVAILABLE'].includes(state)) chosen.availability = state as typeof chosen.availability;
+  t.replace([...(state === 'deleted' ? [] : [chosen]), bottom(), garment(ids.dress, 'TOP')]);
+  const result = await t.run({ request: { occasion: 'Working out', requiredGarmentIds: state === 'two tops' ? [chosen.id, ids.dress] : [chosen.id] } });
+  expect(result).toMatchObject({ ok: false, error: { code: ['conflict', 'two tops'].includes(state) ? 'REQUIRED_PIECE_CONFLICT' : 'REQUIRED_PIECE_UNAVAILABLE' } });
+  expect(t.generate).not.toHaveBeenCalled();
+});
+
 it('rejects a cold-weather outfit without the required owned layer, including legacy UUID responses',async()=>{
-  const t=setup(); const jacket=garment(crypto.randomUUID(),'LAYER'),shoes=garment(crypto.randomUUID(),'SHOES');
+  const t=setup(); const jacket={...garment(crypto.randomUUID(),'LAYER'),label:'Insulated winter jacket'},shoes=garment(crypto.randomUUID(),'SHOES');
   t.replace([top(),bottom(),shoes,jacket]); await t.ready();
   const request={occasion:'Tomorrow',temperatureC:7};
   t.generate.mockResolvedValue({response:{inferenceSource:'on_device',text:()=>JSON.stringify({kind:'OUTFITS',outfits:[{garmentIds:[ids.top,ids.bottom,shoes.id],reason:'Comfy'}]})}});
@@ -305,4 +340,23 @@ it.each([
   const t=setup();t.replace([{...top(),label:'White T-shirt'},{...bottom(),label:'Grey shorts'}]);await t.ready();
   expect(await t.run({request,allowClarification:false})).toMatchObject({ok:false,error:{code:'UNSUITABLE_CONTEXT'}});
   expect(t.generate).not.toHaveBeenCalled();
+});
+
+it('accepts only the athletic demo combination for a workout and rejects the screenshot combinations', async () => {
+  const { DEMO_WARDROBE_ITEMS } = await import('../../src/features/wardrobe/demoWardrobe.js');
+  const records = DEMO_WARDROBE_ITEMS.map(item => ({ ...garment(crypto.randomUUID(), item.tags.category), label: item.label, tags: item.tags }));
+  const id = (label: string) => records.find(item => item.label === label)!.id;
+  const t = setup(); t.replace(records); await t.ready();
+  const request = { occasion: 'Gym workout', temperatureC: 28 };
+  for (const labels of [
+    ['White Cotton Crew-Neck Tee', 'UNIQLO Beige Slim Chino Pants', 'Converse White Jack Purcell Sneakers'],
+    ['UNIQLO White Linen Shirt', 'UNIQLO Black Slim Chino Pants', 'Brown Lace-Up Hiking Boots'],
+  ]) {
+    t.generate.mockResolvedValueOnce({ response: { inferenceSource: 'on_device', text: () => JSON.stringify({ kind: 'OUTFITS', outfits: [{ garmentIds: labels.map(id), reason: 'For a workout.' }] }) } });
+    expect(await t.run({ request })).toMatchObject({ ok: false, error: { code: 'INVALID_RESPONSE' } });
+  }
+  const labels = ['UNIQLO Black DRY-EX Running Tee', 'Black Athletic Running Shorts', 'Nike Free Blue Running Shoes'];
+  t.generate.mockResolvedValueOnce({ response: { inferenceSource: 'on_device', text: () => JSON.stringify({ kind: 'OUTFITS', outfits: [{ garmentIds: labels.map(id), reason: 'Exercise outfit.' }] }) } });
+  const result = await t.run({ request });
+  expect(result).toMatchObject({ ok: true, value: { output: { kind: 'OUTFITS', proposals: [{ items: labels.map(label => ({ garmentId: id(label), revision: 1 })) }] } } });
 });

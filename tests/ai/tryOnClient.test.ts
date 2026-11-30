@@ -15,6 +15,13 @@ function env() {
   vi.stubEnv('VITE_FIREBASE_APPCHECK_DEBUG', 'false'); vi.stubEnv('VITE_FIREBASE_TEXT_MODEL', '');
   sdk.getGenerativeModel.mockReturnValue({ generateContent: sdk.generateContent });
 }
+it('blocks an exhausted image budget before calling the model', async () => {
+  env();
+  vi.stubGlobal('localStorage', { getItem: () => JSON.stringify({ image: Array(2).fill(Date.now()) }), setItem: vi.fn() });
+  const { getFirebaseTryOnClient } = await import('../../src/ai/tryOnClient.js');
+  await expect(getFirebaseTryOnClient().generate({ contents: [] }, {})).rejects.toThrow('Too many requests');
+  expect(sdk.generateContent).not.toHaveBeenCalled();
+});
 it.each([
   ['VITE_FIREBASE_TRY_ON_ENABLED', 'false'], ['VITE_FIREBASE_TRY_ON_ENABLED', ''], ['VITE_FIREBASE_TRY_ON_MODEL', ''],
   ['VITE_FIREBASE_TRY_ON_MODEL', 'gemini-3.5-flash-lite'], ['VITE_FIREBASE_API_KEY', ''], ['VITE_FIREBASE_APPCHECK_SITE_KEY', ''],
