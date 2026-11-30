@@ -8,7 +8,7 @@
     "node": ">=24.12.0"
   },
   "scripts": {
-    "dev": "vite --host 127.0.0.1",
+    "dev": "vite --host 127.0.0.1 --port 5173 --strictPort",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview --host 127.0.0.1",
     "typecheck": "tsc --noEmit",
@@ -18,9 +18,12 @@
     "check:wardrobe:browser": "node scripts/check-wardrobe-browser.mjs",
     "check:outfits:browser": "node scripts/check-outfits-browser.mjs",
     "check:chat:browser": "node scripts/check-chat-browser.mjs",
+    "check:onboarding:browser": "node scripts/check-onboarding-browser.mjs",
+    "check:experience:browser": "node scripts/check-experience-browser.mjs",
     "check:ui:browser": "node scripts/check-ui-browser.mjs",
     "check:wardrobe-popup:browser": "node scripts/check-wardrobe-popup-browser.mjs",
     "check:personalization:browser": "node scripts/check-personalization-browser.mjs",
+    "check:backup:browser": "node scripts/check-backup-browser.mjs",
     "check:preferences:browser": "node scripts/check-preferences-browser.mjs",
     "check:wear:browser": "node scripts/check-wear-browser.mjs",
     "check:wear:live": "node scripts/check-chat-live.mjs --wear-only",
@@ -35,6 +38,7 @@
     "check:public": "node scripts/check-public.mjs",
     "firebase": "node scripts/firebase-cli.mjs",
     "check:outfit-context:browser": "node scripts/check-outfit-context-browser.mjs",
+    "check:focused-outfit:browser": "node scripts/check-focused-outfit-browser.mjs",
     "check:outfit-board:browser": "node scripts/check-outfit-board-browser.mjs",
     "check:visualization:browser": "node scripts/check-visualization-browser.mjs",
     "check:chat-continuity:browser": "node scripts/check-chat-continuity-browser.mjs"

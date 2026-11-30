@@ -1,41 +1,41 @@
-/* Shared tokens also cover native dialogs, inputs and the initial loading view. */
+/* Amber light / Forest dark. Shared tokens cover dialogs and loading views. */
 :root, :root[data-theme="light"] {
-  --paper: #fbfafc;
-  --fog: #f1edf3;
+  --paper: #fcfbf6;
+  --fog: #f3efe4;
   --surface: #ffffff;
-  --ink: #302936;
-  --muted: #746879;
-  --rose: #efdde5;
-  --plum: #76536e;
+  --ink: #302c20;
+  --muted: #6e6550;
+  --rose: #e1eadf;
+  --plum: #896016;
   --on-accent: #ffffff;
-  --sage: #e4eee9;
-  --sage-ink: #3c6855;
-  --sage-line: #c6d9ce;
-  --line: #e4dce7;
-  --selected: #eae0ed;
-  --image-bg: #f0eceb;
-  --danger: #a13f54;
+  --sage: #e5ece0;
+  --sage-ink: #3f5d36;
+  --sage-line: #cbd8c3;
+  --line: #e3dccb;
+  --selected: #f2e7cc;
+  --image-bg: #f0ece3;
+  --danger: #a33242;
   --on-danger: #ffffff;
-  --error-bg: #f9e9ed;
+  --error-bg: #fbe9ec;
 }
 :root[data-theme="dark"] {
-  --paper: #18161e;
-  --fog: #141218;
-  --surface: #24212b;
-  --ink: #f1edf5;
-  --muted: #b7abbf;
-  --rose: #432d3b;
-  --plum: #d2acc5;
-  --on-accent: #2c1b28;
-  --sage: #243b34;
-  --sage-ink: #c2dfcd;
-  --sage-line: #3a594a;
-  --line: #3b3343;
-  --selected: #392d41;
-  --image-bg: #2c2832;
-  --danger: #f2a7b7;
-  --on-danger: #401c27;
-  --error-bg: #3a222c;
+  --paper: #171c19;
+  --fog: #111612;
+  --surface: #222a24;
+  --ink: #f1f4ec;
+  --muted: #b5c0b6;
+  --rose: #443823;
+  --plum: #a4d0b1;
+  --on-accent: #142c1c;
+  --sage: #253e2d;
+  --sage-ink: #b4dabb;
+  --sage-line: #40644a;
+  --line: #36473b;
+  --selected: #2a4332;
+  --image-bg: #2b332c;
+  --danger: #f1a9b3;
+  --on-danger: #3c1520;
+  --error-bg: #3d222a;
 }
 :root[data-theme] { background: var(--paper); color: var(--ink); }
 
@@ -171,15 +171,15 @@
 }
 
 .swatch-rose {
-  background:#dcbcc4;
+  background:var(--rose);
 }
 
 .swatch-sage {
-  background:#b8c8b9;
+  background:var(--sage-ink);
 }
 
 .swatch-lilac {
-  background:#c5bbd4;
+  background:var(--plum);
 }
 
 .stylist-app .sidebar-bottom p {
@@ -405,7 +405,7 @@
 }
 
 .clothing-composer { position: relative; max-width: 760px; margin: 0 auto; }
-.clothing-mentions { position: absolute; bottom: calc(100% + 8px); left: 0; right: 0; max-height: min(320px, 40vh); overflow-y: auto; background: var(--surface); border: 1px solid var(--line); border-radius: 18px; box-shadow: 0 8px 28px #30293618; padding: 8px; z-index: 5; }
+.clothing-mentions { position: absolute; bottom: calc(100% + 8px); left: 0; right: 0; max-height: min(320px, 40vh); overflow-y: auto; background: var(--surface); border: 1px solid var(--line); border-radius: 18px; box-shadow: 0 8px 28px #151b1618; padding: 8px; z-index: 5; }
 .clothing-mentions > p { padding: 5px 10px; margin: 0; color: var(--muted); font-size: 12px; }
 .clothing-mentions [role=option] { display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px 10px; border: 0; border-radius: 10px; background: transparent; text-align: left; color: var(--ink); }
 .clothing-mentions [role=option][aria-selected=true], .clothing-mentions [role=option]:hover { background: var(--sage); }
@@ -424,7 +424,7 @@
   align-items:center;
   gap:8px;
   background:var(--surface);
-  box-shadow:0 5px 24px #50405408;
+  box-shadow:0 5px 24px #151b1608;
 }
 
 .chat-composer textarea {
@@ -512,7 +512,7 @@
 .working-dot {
   width:6px;
   height:6px;
-  background:#b79eae;
+  background:var(--plum);
   border-radius:50%;
 }
 
@@ -652,13 +652,13 @@
 
 .saved-piece-preview>svg {
   margin-left:auto;
-  color:#6f8a75;
+  color:var(--sage-ink);
 }
 
 .piece-placeholder {
   display:grid;
   place-items:center;
-  color:#b8aab9;
+  color:var(--muted);
 }
 
 .chat-photo-card {
@@ -880,16 +880,16 @@
   height:9px;
   border:2px solid var(--surface);
   border-radius:50%;
-  background:#b9afb9;
+  background:var(--muted);
   box-sizing:content-box;
 }
 
 .clothing-dot.available {
-  background:#8da992;
+  background:var(--sage-ink);
 }
 
 .clothing-dot.laundry {
-  background:#d2af86;
+  background:var(--plum);
 }
 
 .closet-name {
@@ -907,7 +907,7 @@
 .closet-empty {
   text-align:center;
   padding:90px 10px;
-  color:#b3a1b0;
+  color:var(--muted);
 }
 
 .closet-empty h2 {
@@ -937,7 +937,7 @@
 }
 
 .stylist-settings::backdrop {
-  background:#30253755;
+  background:#151b1655;
 }
 
 .settings-header {

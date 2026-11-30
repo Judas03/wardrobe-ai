@@ -1,3 +1,4 @@
+import { createCloudFallback } from './ai/cloudFallback.js';
 import { useEffect, useState } from 'react';
 import { chatAgent, outfitRecommendations, photoTagging } from './ai/index.js';
 import type { WardrobeRepositoryHandle } from './domain/index.js';
@@ -20,5 +21,5 @@ export function App() {
     return () => { active = false; opened?.close(); };
   }, []);
   if (!handle) return <main className="stylist-loading" role={error ? 'alert' : 'status'}>{error ? 'Your wardrobe couldn’t be opened. Please reload and try again.' : 'Opening your wardrobe…'}</main>;
-  return <AssistantWorkspace repository={handle.repository} agent={chatAgent} outfits={outfitRecommendations} photos={photoTagging} weather={weather} />;
+  return <AssistantWorkspace cloudFallback={createCloudFallback} repository={handle.repository} agent={chatAgent} outfits={outfitRecommendations} photos={photoTagging} weather={weather} />;
 }

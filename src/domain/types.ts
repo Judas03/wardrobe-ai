@@ -6,6 +6,7 @@
  */
 import type { InferenceSource } from 'firebase/ai';
 import type { PersonalProfile, WeightedPersonalProfile } from './personalization.js';
+import type { UiSettings } from './uiSettings.js';
 
 export type Id = string; // crypto.randomUUID() in the owning code
 export type IsoDateTime = string; // UTC ISO 8601
@@ -47,6 +48,7 @@ export interface GarmentRef {
 }
 export interface OutfitRequest {
   occasion: string;
+  requiredGarmentIds?: readonly Id[]; // owner-selected pieces; every suggestion must include these
   temperatureC?: number; // user entered; no weather inference
   dressCode?: string;
   preferences?: string;
@@ -128,7 +130,7 @@ export type RepositoryErrorCode =
   | 'INVALID_INPUT' | 'NOT_FOUND' | 'STALE_REVISION' | 'NOT_AVAILABLE'
   | 'DUPLICATE_ITEMS' | 'INCOMPLETE_OUTFIT' | 'ACTIVE_WEAR'
   | 'WEAR_ALREADY_FINISHED' | 'INVALID_WEAR_STATE'
-  | 'QUOTA_EXCEEDED' | 'STORAGE_UNAVAILABLE' | 'TRANSACTION_FAILED';
+  | 'QUOTA_EXCEEDED' | 'STORAGE_UNAVAILABLE' | 'TRANSACTION_FAILED' | 'RESTORE_REQUIRES_EMPTY';
 export interface RepositoryError {
   code: RepositoryErrorCode;
   entityId?: Id;
@@ -159,6 +161,7 @@ export interface LocalDataExportV1 {
   photos: readonly (Omit<StoredPhoto, 'blob'> & { encoding: 'base64'; data: string })[];
   wearHistory: readonly WearHistoryEntry[];
   preferences: UserPreferences | null;
+  uiSettings?: UiSettings; // optional for compatibility with older downloads
 }
 
 /** Storage boundary. Expected failures resolve to Result, never raw exceptions. */
@@ -200,8 +203,11 @@ export interface WardrobeRepositoryV1 {
     personalProfile?: PersonalProfile;
   }): RepoResult<UserPreferences>;
   // Consistent local snapshot, application/json download; includes photos encoded
-  // only for export. IndexedDB keeps Blobs. No upload, import or sync in v1.
-  exportLocalData(): RepoResult<Blob>;
+  // only for export. IndexedDB keeps Blobs. No network upload or sync.
+  exportLocalData(uiSettings?: UiSettings): RepoResult<Blob>;
+  // Validate the entire backup and atomically restore into an empty wardrobe.
+  // Existing clothes/history are never overwritten. UI restores optional settings.
+  importLocalData(input: unknown): RepoResult<void>;
   // All personal DB tables including photos/preferences; no partial deletion.
   // UI also clears in-memory previews/proposals, object URLs and temporary files.
   deleteAllLocalData(): RepoResult<void>;

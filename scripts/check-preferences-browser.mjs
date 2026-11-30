@@ -23,7 +23,7 @@ try {
   await b.send('Page.navigate', { url: origin + '/tests/browser/chat-harness.html' });
   await b.until(`!!window.chatQA && !!document.querySelector('.stylist-welcome')`);
   assert.equal(await b.evaluate('chatQA.weatherRequests.length'), 0);
-  await b.click('Add a town'); await message('Bangkok, thailand', 1);
+  await b.click('Add a town'); await b.click('Choose a town'); await b.set('#weather-town', 'Bangkok'); await b.click('Search'); await b.until(`document.querySelectorAll('.location-results button').length===1`); await b.click('Bangkok, Thailand'); await b.click('Close settings'); await message('Bangkok, thailand', 1);
   await resolve(0, { action: 'WEATHER', town: 'Bangkok, thailand', day: 'TODAY' }); await idle();
   assert(!await b.evaluate(`!!document.querySelector('.town-choices button') || document.querySelector('.chat-messages').innerText.includes('Which one do you mean?')`));
   await b.evaluate(`document.querySelector('.chat-composer textarea').focus()`);
@@ -63,12 +63,12 @@ try {
   await b.click('Light'); await assertTheme('light');
   assert.equal((await saved()).theme, 'light');
   await b.click('Dark'); await assertTheme('dark');
-  assert.equal(await b.evaluate(`getComputedStyle(document.querySelector('.stylist-settings')).backgroundColor`), 'rgb(24, 22, 30)');
+  assert.equal(await b.evaluate(`getComputedStyle(document.querySelector('.stylist-settings')).backgroundColor`), 'rgb(23, 28, 25)');
   await b.screenshot('.local/preferences-browser/settings-dark.png');
   await b.click('Close settings'); await b.click('New chat'); await assertTheme('dark');
   await b.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] }); await assertTheme('dark');
   await b.reload(); await b.until(`!!window.chatQA && !!document.querySelector('.stylist-welcome')`); await assertTheme('dark');
-  assert.equal(await b.evaluate(`getComputedStyle(document.querySelector('.chat-composer')).backgroundColor`), 'rgb(36, 33, 43)');
+  assert.equal(await b.evaluate(`getComputedStyle(document.querySelector('.chat-composer')).backgroundColor`), 'rgb(34, 42, 36)');
   await b.screenshot('.local/preferences-browser/chat-dark.png');
   await b.click('Wardrobe'); await b.until(`document.querySelectorAll('.closet-tile').length===2`); await b.screenshot('.local/preferences-browser/wardrobe-dark.png');
   await b.click('New chat'); await b.click('Use light mode'); await assertTheme('light');

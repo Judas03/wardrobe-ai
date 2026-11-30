@@ -11,7 +11,7 @@
   font: 14px/1.5 'Avenir Next', 'Segoe UI', sans-serif;
 }
 .outfit-board-dialog[open] { display: flex; flex-direction: column; }
-.outfit-board-dialog::backdrop { background: rgb(20 15 25 / .5); }
+.outfit-board-dialog::backdrop { background: rgb(17 22 18 / .5); }
 .outfit-board-dialog button { font: inherit; cursor: pointer; }
 .outfit-board-dialog button:disabled { opacity: .5; cursor: default; }
 .outfit-board-dialog button:focus-visible,

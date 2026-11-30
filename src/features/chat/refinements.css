@@ -53,7 +53,7 @@
 .stylist-welcome h1 { font-size: clamp(30px, 3.5vw, 43px); max-width: 620px; }
 .welcome-with-clothes { display: flex; align-items: center; justify-content: center; width: 250px; height: 160px; margin-bottom: 24px; }
 .welcome-with-clothes > span { display: none; }
-.welcome-piece { width: 90px; height: 122px; background: var(--image-bg); border: 4px solid var(--surface); border-radius: 14px; box-shadow: 0 7px 16px #30293612; overflow: hidden; transform: rotate(-10deg); }
+.welcome-piece { width: 90px; height: 122px; background: var(--image-bg); border: 4px solid var(--surface); border-radius: 14px; box-shadow: 0 7px 16px #151b1612; overflow: hidden; transform: rotate(-10deg); }
 .welcome-piece + .welcome-piece { margin-left: -14px; transform: translateY(-12px) rotate(2deg); }
 .welcome-piece + .welcome-piece + .welcome-piece { transform: rotate(11deg); }
 .welcome-piece img, .welcome-piece .piece-placeholder { display: block; width: 100%; height: 100%; object-fit: contain; }
@@ -73,7 +73,9 @@
 .outfit-photo-strip:not(:has(>div:nth-child(2))) { grid-template-columns: minmax(0, 200px); justify-content: center; }
 .outfit-photo-strip:has(>div:nth-child(4)) { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .outfit-photo-strip > div { min-width: 0; max-width: none; }
-.outfit-photo-strip img, .outfit-photo-strip .piece-placeholder { display: block; width: 100%; height: auto; aspect-ratio: 3 / 4; max-height: 230px; object-fit: contain; border-radius: 11px; border: 1px solid var(--line); }
+.outfit-photo-strip img, .outfit-photo-strip .piece-placeholder { display: block; width: 100%; height: auto; aspect-ratio: 4 / 3; max-height: 170px; object-fit: contain; border-radius: 11px; border: 1px solid var(--line); }
+.outfit-photo-strip > [data-chosen=true] img, .outfit-photo-strip > [data-chosen=true] .piece-placeholder { border-color: var(--plum); }
+.chat-outfits .outfit-chosen-label { display: block; margin-top: 3px; font-size: 11px; color: var(--plum); }
 .outfit-photo-strip span:not(.piece-placeholder) { font-size: 12px; line-height: 1.4; margin-top: 8px; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .stylist-app .chat-outfit-card .outfit-reason { padding: 0; font-size: 13px; line-height: 1.65; margin-top: 16px; }
 .outfit-main-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 18px; }
@@ -97,7 +99,7 @@
 .forecast-card { border: 1px solid var(--sage-line); }
 .wear-card { border-radius: 16px; }
 .stylist-settings { border-radius: 20px; padding: 26px; }
-.stylist-settings::backdrop, .outfit-visualization::backdrop, .outfit-board-dialog::backdrop { background: #15101999; backdrop-filter: blur(4px); }
+.stylist-settings::backdrop, .outfit-visualization::backdrop, .outfit-board-dialog::backdrop { background: #151b1699; backdrop-filter: blur(4px); }
 .settings-header { align-items: center; gap: 12px; }
 .stylist-app .settings-header h2 { font-size: 28px; }
 .theme-options { padding: 4px; border-radius: 12px; }
@@ -189,3 +191,8 @@
   .closet-results { gap: 6px; }
   .closet-filters button { font-size: 11px !important; padding-inline: 5px; gap: 4px; }
 }
+
+.closet-empty-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.75rem; }
+
+.cloud-review { padding: 1.25rem; border: 1px solid var(--border); border-radius: 1rem; margin: 1rem 0; }
+.cloud-review pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 18rem; overflow-y: auto; font-size: .8rem; }

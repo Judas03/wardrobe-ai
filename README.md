@@ -18,9 +18,11 @@ npm ci
 npm run dev -- --port 5173 --strictPort
 ```
 
-Open http://127.0.0.1:5173 in supported desktop Chrome. First chat use may download the browser model. Add a photo with **+**, choose **Analyze photo**, review the suggested name/details and choose **Save to wardrobe**. No name typing is required. To get an outfit, have a ready-to-wear top and bottom or a one-piece, then chat naturally—for example, “Dinner with friends tomorrow.” The assistant can ask which town and check a forecast, or you can ask to skip weather.
+Open http://127.0.0.1:5173 in supported desktop Chrome. First chat use may download the browser model. Use the **+** button to add a photo, choose **Analyze photo** or **Add without AI**, review the name/details and choose **Save to wardrobe**. No name typing is required for AI suggestions. To get an outfit, have a ready-to-wear top and bottom or a one-piece, then chat naturally—for example, “Dinner with friends tomorrow.” The assistant can ask which town and check a forecast, or you can ask to skip weather.
 
-Use the hanger button beside the message field, or type `@`, to select a saved clothing photo by name, category or color. Then ask, for example, `Put @"Black trousers" in the laundry` or `Rename @"Blue shirt" to Weekend shirt`. The picker binds the exact piece; changes still need confirmation. Short answers such as “just use what's available” continue an open outfit question, including common spelling mistakes.
+Use the **hanger button** beside the message field, or type `@`, to select a saved clothing photo by name, category or color. Then ask, for example, `Put @"Black trousers" in the laundry` or `Rename @"Blue shirt" to Weekend shirt`. The picker binds the exact piece; changes still need confirmation. Short answers such as “just use what's available” continue an open outfit question, including common spelling mistakes.
+
+The starting screen keeps two main actions: **Dress me for today** and **Add a new piece**, with **How it works** for guidance. The compact composer uses **+** for a photo and the hanger to choose saved clothes. The town button opens weather settings without AI. Wardrobe filters scroll with the clothes instead of covering image rows. When reading older messages, **Jump to latest** returns to the newest reply. AI outfit chat requires supported desktop Chrome; phone layout support does not enable mobile on-device inference.
 
 
 Choose **Wear this** on a suggestion, or say “I’ll wear the first outfit.” Review and confirm to mark those pieces as wearing. The active outfit stays visible across New chat and reload. Say “I’m done wearing this” or tap **Done wearing**, choose Ready to wear/Needs washing for every piece, then **Finish wearing**. Optional 1–5 feedback is saved locally and supplied as bounded context for future suggestions. **Wardrobe → Recently worn** shows the last six finished outfits and lets you review or update feedback.
@@ -29,6 +31,8 @@ The stylist also has a bundled [fashion study guide](docs/FASHION-KNOWLEDGE.md),
 
 Use **Personalization** below Wardrobe in the sidebar (or **Personalize** in mobile navigation) to save an optional nickname, gender, weight (kg), height (cm), closest skin-tone swatch, and up to five favorite colors and styles. **What matters most?** adjusts each styling influence from 0 to 100. Color/style matches influence the shortlist and ordering of suitable alternatives; all six active styling factors enter the local model as weighted context. Empty fields and zero-weight influences are excluded. Nickname personalizes the welcome, while measurements cannot confirm garment fit. Current requests, activity and weather take priority. Profiles stay in IndexedDB, appear in downloaded backups and are removed by Delete everything. See [personalization behavior](docs/PERSONALIZATION.md).
 
+**Backup and recovery:** Settings → **Download wardrobe backup** includes clothes/photos, wear history/ratings, the saved personalization profile and all influence sliders, town and appearance. If your local wardrobe is lost, use **Settings → Restore wardrobe backup**, select the JSON file, review it and choose **Restore this backup**. Recovery requires an empty wardrobe and preserves populated wardrobes. Older backups work with whichever profile/settings they contain. Chat and try-on images are excluded. See [backup contents, limits and recovery](docs/BACKUP-RESTORE.md).
+
 Outfit cards put **Wear this** and **View outfit board** first. The board fits the outfit together, including layers and accessories on mobile. Tap a piece to preview another available item of the same type; **Reset changes** restores the suggestion. Swaps are local, marked **Adjusted by you**, and discarded when the board closes. **Wear this outfit** opens the existing confirmation with exactly the displayed pieces; only confirming changes their status. **Styling guide** opens guidance for the current combination. Manual swaps do not rerun AI suitability checks.
 
 Expand **Styling & virtual try-on** for **Show styling guide** for on-device technique choices with local diagrams beside your actual clothes, and **Preview on me** for an optional cloud image. Personal preview is disabled until the owner authorizes paid use and configures an image model. Selecting/reviewing a personal photo is local; every cloud generation needs explicit approval of the exact prepared photos. Personal photos/results are never saved in the app; an optional Save preview downloads a copy. Generic diagrams and generated previews cannot predict fit. See [setup, limitations and live-test steps](docs/OUTFIT-VISUALIZATION.md).
@@ -36,6 +40,8 @@ Expand **Styling & virtual try-on** for **Show styling guide** for on-device tec
 The Wardrobe tab shows photos and availability, with search, clothing-type and status filters. Filters combine, show matching counts and offer a reset when nothing matches. Click a piece to open its centered details popup; status changes, renaming and removal are reviewed and confirmed inside the popup while keeping your place in the grid. Escape, the close button or clicking the backdrop dismisses it without committing a pending change. Items in an active outfit remain protected until you finish wearing them. Tell the stylist your town once; it becomes the saved default across new chats and reloads. A one-off forecast elsewhere does not replace it. Change or forget it in **Settings → Weather location**. Use **New chat** in the top toolbar to start over immediately; only an unsaved photo asks before discarding. **Settings → Appearance** offers System, Light and Dark, with a quick theme toggle in the desktop toolbar. On mobile, change appearance in Settings. These preferences, clothes and the active chat restore in the same origin/browser profile. Returning to the tab or selecting a file keeps outfit choices stable. New chat clears the conversation; up to 100 recent messages are saved locally, excluding personal try-on photos, generated previews and pending approvals. Old outfit cards remain visible when clothes change, with stale actions disabled. Settings also contains backups, data deletion and storage persistence. Browser data can be evicted, so keep downloaded backups.
 
 Private Firebase configuration belongs in ignored `.env.local`; `.env.example` has placeholders only. Do not share debug tokens. Dependencies are pinned in `package-lock.json`.
+
+New visitors with an empty wardrobe get a short, skippable introduction to saving clothes and asking for outfits. Dismissal is remembered in this browser. **Quick guide** in the sidebar or Settings and **How it works** on the welcome screen replay it. Existing wardrobes open directly. The guide never sends photos or runs AI. Its final action opens the clothing photo picker for a new wardrobe, or opens your existing wardrobe.
 
 ## Verification
 
@@ -55,6 +61,9 @@ npm run check:preferences:browser
 npm run check:personalization:browser
 npm run check:wardrobe-popup:browser
 npm run check:ui:browser
+npm run check:experience:browser
+node scripts/check-demo-browser.mjs
+npm run check:onboarding:browser
 npm run check:wear:browser
 # Separate production previews, owned by the checks:
 npm run check:offline:browser
@@ -78,3 +87,5 @@ Real personal cloud try-on remains unverified; generation is disabled by default
 [MIT](LICENSE).
 
 If Chrome interrupts a local request or reloads an unfinished conversation, **Continue request** repeats only the unfinished request after a fresh click. It does not replay wardrobe writes or cloud photos automatically. A brief “no” after an outfit preference clarification continues that outfit instead of ending at a forecast.
+
+Message handling, local-to-cloud fallback behavior and copyable test conversations are documented in [message handling](docs/MESSAGE-HANDLING.md).

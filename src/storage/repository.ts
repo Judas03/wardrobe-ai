@@ -33,6 +33,8 @@ import {
 import { blobToBase64 } from './base64.js';
 import { WardrobeDatabase, type StorageFaultHooks, type StorageFaultOp } from './database.js';
 import { mapStorageError } from './errors.js';
+import { MAX_BACKUP_BYTES, parseBackup } from './backup.js';
+import { uiSettingsSchema, type UiSettings } from '../domain/uiSettings.js';
 
 function ok<T>(value: T): Result<T> {
   return { ok: true, value };
@@ -545,8 +547,10 @@ function buildRepository(db: WardrobeDatabase, faultHooks?: StorageFaultHooks): 
       });
     },
 
-    exportLocalData(): RepoResult<Blob> {
+    exportLocalData(uiSettings?: UiSettings): RepoResult<Blob> {
       return safeExecute(async () => {
+        const settings = uiSettings === undefined ? undefined : uiSettingsSchema.safeParse(uiSettings);
+        if (settings && !settings.success) return fail('INVALID_INPUT');
         const snapshot = await db.transaction(
           'r',
           [db.garments, db.photos, db.wears, db.ratings, db.preferences],
@@ -597,9 +601,31 @@ function buildRepository(db: WardrobeDatabase, faultHooks?: StorageFaultHooks): 
           photos: exportedPhotos,
           wearHistory,
           preferences: snapshot.preferences,
+          ...(settings?.success ? { uiSettings: settings.data } : {}),
         };
 
-        return ok(new Blob([JSON.stringify(payload)], { type: 'application/json' }));
+        const blob = new Blob([JSON.stringify(payload)], { type: 'application/json' });
+        if (blob.size > MAX_BACKUP_BYTES) return fail('INVALID_INPUT');
+        return ok(blob);
+      });
+    },
+
+    importLocalData(input): RepoResult<void> {
+      return safeExecute(async () => {
+        let backup: ReturnType<typeof parseBackup>;
+        try { backup = parseBackup(input); } catch { return fail('INVALID_INPUT'); }
+        return db.transaction('rw', [db.garments, db.photos, db.wears, db.ratings, db.preferences], async () => {
+          const counts = await Promise.all([db.garments.count(), db.photos.count(), db.wears.count(), db.ratings.count()]);
+          if (counts.some(count => count > 0)) return fail('RESTORE_REQUIRES_EMPTY');
+          await db.photos.bulkAdd(backup.photos);
+          await runFaultHook(faultHooks, 'importLocalData');
+          await db.garments.bulkAdd([...backup.data.garments]);
+          await db.wears.bulkAdd(backup.data.wearHistory.map(h => h.wear));
+          await db.ratings.bulkAdd(backup.data.wearHistory.flatMap(h => h.rating ? [h.rating] : []));
+          await db.preferences.clear();
+          if (backup.data.preferences) await db.preferences.add(backup.data.preferences);
+          return ok(undefined);
+        });
       });
     },
 

@@ -123,7 +123,7 @@ describe('local chat action planner', () => {
     const t = setup({ action: 'SHOW_WARDROBE' }); await t.agent.prepare(t.input.signal);
     const many = Array.from({ length: 30 }, () => garment(crypto.randomUUID(), 'TOP'));
     const chosen = many.at(-1)!;
-    await t.agent.plan({ ...t.input, garments: many, context: { ...t.input.context, selectedGarmentId: chosen.id } });
+    await t.agent.plan({ ...t.input, turns: [{role:'user',text:'Show my wardrobe'}], garments: many, context: { ...t.input.context, selectedGarmentId: chosen.id } });
     const text = (t.generate.mock.calls.at(-1)![0].contents[0].parts[0] as { text: string }).text;
     const data = JSON.parse(text.split('\n\n').at(-1)!);
     expect(data.wardrobe).toHaveLength(24); expect(data.wardrobe[0].id).toBe(chosen.id);

@@ -13,6 +13,7 @@ export type StorageFaultOp =
   | 'confirmWear'
   | 'finishWear'
   | 'deleteGarment'
+  | 'importLocalData'
   | 'deleteAllLocalData';
 
 export interface StorageFaultHooks {

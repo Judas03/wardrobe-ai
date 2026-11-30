@@ -12,14 +12,14 @@ export default defineConfig({
       name: 'Wardrobe AI',
       short_name: 'Wardrobe AI',
       description: 'Local-first wardrobe storage and practical outfit assistant.',
-      theme_color: '#76536e',
-      background_color: '#fbfafc',
+      theme_color: '#896016',
+      background_color: '#fcfbf6',
       display: 'standalone',
       start_url: '/',
       icons: [{ src: 'icon.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'any maskable' }],
     },
     workbox: {
-      // Only packaged app assets. Photos and records live exclusively in IndexedDB.
+      // Packaged app + demo assets only. User photos and records stay in IndexedDB.
       globPatterns: ['assets/**/*.{js,css}', 'index.html', 'icon.svg', 'manifest.webmanifest'],
       navigateFallback: 'index.html',
       navigateFallbackDenylist: [/^\/(?:api|__|tests)(?:\/|$)/],

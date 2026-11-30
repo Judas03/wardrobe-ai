@@ -9,6 +9,7 @@ export type PhotoTaggingErrorCode =
 
 const REPOSITORY_MESSAGES: Record<RepositoryErrorCode, string> = {
   INVALID_INPUT: 'Some entered details did not meet the required format or limits.',
+  RESTORE_REQUIRES_EMPTY: 'Restore needs an empty wardrobe. Your current clothes and history have been kept. Use a fresh browser profile to recover this backup separately.',
   NOT_FOUND: 'That item could not be found in local storage. Refreshing your wardrobe may help.',
   STALE_REVISION: 'This item was updated elsewhere. Refresh and review the latest version before saving.',
   NOT_AVAILABLE: 'This garment is not currently available.',

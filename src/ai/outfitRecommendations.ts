@@ -13,7 +13,7 @@ import { personalMatchScore } from './personalization.js';
 
 export type OutfitErrorCode = 'NOT_CONFIGURED' | 'NOT_READY' | 'DEVICE_UNAVAILABLE' | 'INVALID_INPUT'
   | 'STORAGE_UNAVAILABLE' | 'NO_OUTFIT' | 'INVALID_RESPONSE' | 'UNVERIFIED_SOURCE'
-  | 'UNSUITABLE_CONTEXT' | 'NO_SUITABLE_SHOES' | 'STALE_WARDROBE' | 'STALE_PROFILE' | 'CANCELLED' | 'TIMEOUT' | 'INFERENCE_FAILED';
+  | 'UNSUITABLE_CONTEXT' | 'NO_SUITABLE_SHOES' | 'REQUIRED_PIECE_UNAVAILABLE' | 'REQUIRED_PIECE_CONFLICT' | 'STALE_WARDROBE' | 'STALE_PROFILE' | 'CANCELLED' | 'TIMEOUT' | 'INFERENCE_FAILED';
 export const outfitErrorMessages: Record<OutfitErrorCode, string> = {
   NOT_CONFIGURED: 'Firebase configuration is incomplete. Check the private .env.local and restart the preview.',
   NOT_READY: 'Prepare the browser model before asking for an outfit.',
@@ -22,6 +22,8 @@ export const outfitErrorMessages: Record<OutfitErrorCode, string> = {
   STORAGE_UNAVAILABLE: 'Could not read the local wardrobe. Reload and try again.',
   UNSUITABLE_CONTEXT: 'The available pieces do not meet the occasion or weather requirements.',
   NO_SUITABLE_SHOES: 'The available footwear is not suitable for this activity. Add or mark a suitable pair ready to wear, or change the activity.',
+  REQUIRED_PIECE_UNAVAILABLE: 'Your chosen piece is no longer ready to wear or has been removed. Choose another piece, or update its status in Wardrobe.',
+  REQUIRED_PIECE_CONFLICT: 'I can’t build this outfit around all your chosen pieces for that activity using the saved details. Choose different pieces or change the activity.',
   NO_OUTFIT: 'Add a reviewed, available top and bottom, or a one-piece, before asking for an outfit.',
   INVALID_RESPONSE: 'The model returned an invalid outfit. Nothing was accepted. Try again or refine the occasion.',
   UNVERIFIED_SOURCE: 'The SDK did not verify on-device inference. No suggestion was accepted.',
@@ -32,16 +34,17 @@ export const outfitErrorMessages: Record<OutfitErrorCode, string> = {
   INFERENCE_FAILED: 'The local model could not complete this request. Try a simpler occasion or prepare the model again.',
 };
 export class OutfitError extends Error {
-  constructor(readonly code: OutfitErrorCode) { super(outfitErrorMessages[code]); }
+  constructor(readonly code: OutfitErrorCode, readonly detail?: string) { super(detail ?? outfitErrorMessages[code]); }
 }
 export type OutfitResult = Result<OutfitRecommendations, { code: OutfitErrorCode; message: string }>;
 type OperationResult<T> = Result<T, { code: OutfitErrorCode; message: string }>;
 export interface OutfitRecommendations {
   output: { kind: 'OUTFITS'; proposals: readonly OutfitProposal[] } | { kind: 'CLARIFICATION'; question: string };
   garments: OutfitInferenceSnapshot['availableGarments'];
+  notes?: readonly string[]; // Application-authored availability/coverage notices, never model claims.
   considered: number;
   totalAvailable: number;
-  inferenceSource: typeof InferenceSource.ON_DEVICE;
+  inferenceSource: typeof InferenceSource.ON_DEVICE | typeof InferenceSource.IN_CLOUD;
 }
 export interface OutfitClient {
   prepare(progress?: (value: number) => void): Promise<void>;
@@ -57,7 +60,7 @@ export interface OutfitService {
 
 function failure(error: unknown, fallback: OutfitErrorCode): OperationResult<never> {
   const code = error instanceof OutfitError ? error.code : fallback;
-  return { ok: false, error: { code, message: outfitErrorMessages[code] } };
+  return { ok: false, error: { code, message: error instanceof OutfitError && error.detail ? error.detail : outfitErrorMessages[code] } };
 }
 
 // The SDK's local adapter does not forward SingleRequestOptions.signal to Chrome.
@@ -77,12 +80,44 @@ export async function bounded<T>(signal: AbortSignal, timeout: number, work: (ch
   finally { active = false; clearTimeout(timer); signal.removeEventListener('abort', stop); }
 }
 
+function requiredPieces(garments: readonly Garment[], request?: OutfitRequest): Garment[] {
+  const required = (request?.requiredGarmentIds ?? []).map(id => {
+    const piece = garments.find(item => item.id === id);
+    if (!piece || piece.availability !== 'AVAILABLE') {
+      const status = !piece ? 'no longer in your wardrobe' : ({ LAUNDRY: 'in the laundry', WEARING: 'being worn', UNAVAILABLE: 'marked unavailable', AVAILABLE: 'ready' }[piece.availability]);
+      throw new OutfitError('REQUIRED_PIECE_UNAVAILABLE', `${piece?.label ?? 'Your chosen piece'} is ${status}. I can’t build an outfit around it right now. Choose another ready-to-wear piece, or ask for an outfit without it.`);
+    }
+    return piece;
+  });
+  const categoriesRequired = new Set(required.map(item => item.tags.category));
+  if (categoriesRequired.size !== required.length || categoriesRequired.has('OTHER')
+    || (categoriesRequired.has('ONE_PIECE') && (categoriesRequired.has('TOP') || categoriesRequired.has('BOTTOM')))
+    || practicalCandidates(required, request).length !== required.length) throw new OutfitError('REQUIRED_PIECE_CONFLICT');
+  return required;
+}
+
+function availabilityNotes(garments: readonly Garment[], request: OutfitRequest): string[] {
+  const relevant = new Set(practicalCandidates(garments, request).map(item => item.id));
+  const unavailable = garments.filter(item => item.availability !== 'AVAILABLE' && relevant.has(item.id));
+  if (!unavailable.length) return [];
+  const status = { LAUNDRY: 'in the laundry', WEARING: 'being worn', UNAVAILABLE: 'marked unavailable', AVAILABLE: 'ready' };
+  const names = unavailable.slice(0, 3).map(item => `${item.label} (${status[item.availability]})`).join('; ');
+  return [`Currently unavailable: ${names}${unavailable.length > 3 ? `; and ${unavailable.length - 3} other suitable pieces` : ''}. Suggestions use only ready-to-wear pieces.`.slice(0, 400)];
+}
+
 // Scan metadata from the whole wardrobe; only a balanced, relevant shortlist
 // enters the local model. Photos never enter this selection or text prompt.
 export function selectOutfitGarments(garments: readonly Garment[], request?: OutfitRequest, profile?: PersonalProfile): readonly Garment[] {
-  const available = practicalCandidates(garments.filter(garment => garment.availability === 'AVAILABLE'), request);
+  const required = requiredPieces(garments, request);
+  const categoriesRequired = new Set(required.map(item => item.tags.category));
+  const requiredIds = new Set(required.map(item => item.id));
+  const available = practicalCandidates(garments.filter(garment => garment.availability === 'AVAILABLE'), request).filter(item =>
+    (!categoriesRequired.has(item.tags.category) || requiredIds.has(item.id))
+    && !(categoriesRequired.has('ONE_PIECE') && ['TOP', 'BOTTOM'].includes(item.tags.category))
+    && !((categoriesRequired.has('TOP') || categoriesRequired.has('BOTTOM')) && item.tags.category === 'ONE_PIECE'));
   const intent = [request?.occasion, request?.preferences, request?.dressCode].filter(Boolean).join(' ').toLowerCase();
   const words = new Set(intent.match(/[a-z]{3,}/g) ?? []);
+  if (request && outfitRequirements(request).gym) words.add('workout');
   const groups = [
     ['gym', 'workout', 'exercise', 'fitness', 'athletic', 'sport', 'sportswear', 'sporty', 'running', 'training'],
     ['beach', 'summer', 'hot', 'shorts', 'tank', 'sandals', 'swim', 'swimwear'],
@@ -106,7 +141,7 @@ export function selectOutfitGarments(garments: readonly Garment[], request?: Out
   const top = ranked.find(item => item.tags.category === 'TOP');
   const bottom = ranked.find(item => item.tags.category === 'BOTTOM');
   if (!onePiece && !(top && bottom)) throw new OutfitError('NO_OUTFIT');
-  const selected = new Set<string>();
+  const selected = new Set<string>(requiredIds);
   const categories = ['TOP', 'BOTTOM', 'ONE_PIECE', 'SHOES', 'LAYER', 'ACCESSORY', 'OTHER'];
   const buckets = categories.map(category => ranked.filter(item => item.tags.category === category));
   // Reserve room for alternatives in every category instead of letting a large
@@ -121,7 +156,7 @@ export function selectOutfitGarments(garments: readonly Garment[], request?: Out
 }
 
 export function createOutfitService(getClient: () => OutfitClient,
-  options: { preparationTimeoutMs?: number; inferenceTimeoutMs?: number } = {}): OutfitService {
+  options: { preparationTimeoutMs?: number; inferenceTimeoutMs?: number; expectedSource?: OutfitRecommendations['inferenceSource']; excludePersonalData?: boolean } = {}): OutfitService {
   let ready: OutfitClient | undefined;
   let preparation = 0;
   return {
@@ -168,12 +203,25 @@ export function createOutfitService(getClient: () => OutfitClient,
           const rules = outfitRequirements(parsed.data);
           const available = garments.filter(item => item.availability === 'AVAILABLE');
           const eligible = practicalCandidates(available, parsed.data);
+          // Resolve owner-selected IDs before context failures, ranking or model
+          // inference. Never replace an unavailable/incompatible chosen piece.
+          requiredPieces(garments, parsed.data);
+          const notes = availabilityNotes(garments, parsed.data);
           const complete = eligible.some(item => item.tags.category === 'ONE_PIECE') || (eligible.some(item => item.tags.category === 'TOP') && eligible.some(item => item.tags.category === 'BOTTOM'));
-          if (rules.weatherConflict || ((rules.needsLayer || rules.business) && (!complete || (rules.needsLayer && !eligible.some(item => item.tags.category === 'LAYER')) || !eligible.some(item => item.tags.category === 'SHOES')))) {
-            return { ok: false, error: { code: 'UNSUITABLE_CONTEXT' as const, message: outfitRequirementMessage(parsed.data) } };
+          const availableBasics = available.some(item => item.tags.category === 'ONE_PIECE') || (available.some(item => item.tags.category === 'TOP') && available.some(item => item.tags.category === 'BOTTOM'));
+          if (rules.rain && !eligible.some(item => item.tags.category === 'LAYER')) notes.push('No suitable rain layer is ready to wear. These suggestions cover the available clothing only; rain protection still needs to be arranged.');
+          const needsFootwear = rules.social || rules.business || rules.gym || rules.hiking || rules.needsLayer;
+          if (rules.weatherConflict || !complete || (rules.needsLayer && !eligible.some(item => item.tags.category === 'LAYER'))) {
+            return { ok: false, error: { code: !complete && !availableBasics ? 'NO_OUTFIT' as const : 'UNSUITABLE_CONTEXT' as const, message: [outfitRequirementMessage(parsed.data), ...notes].join(' ') } };
+          }
+          if (!eligible.some(item => item.tags.category === 'SHOES')) {
+            if (needsFootwear && garments.some(item => item.tags.category === 'SHOES')) {
+              return { ok: false, error: { code: 'NO_SUITABLE_SHOES' as const, message: ['I can’t suggest a complete outfit for this occasion right now: no suitable footwear is ready to wear.', ...notes, 'Add a suitable pair or update its availability.'].join(' ') } };
+            }
+            // Clothing-only wardrobes remain usable, without inventing footwear.
+            notes.push('No suitable footwear is ready to wear. These suggestions cover clothing only; footwear still needs to be chosen.');
           }
           const selected = selectOutfitGarments(garments, parsed.data, profile);
-          if (garments.some(item => item.availability === 'AVAILABLE' && item.tags.category === 'SHOES') && !selected.some(item => item.tags.category === 'SHOES')) throw new OutfitError('NO_SUITABLE_SHOES');
           const history = await repository.listWearHistory();
           check();
           if (!history.ok) throw new OutfitError('STORAGE_UNAVAILABLE');
@@ -181,16 +229,16 @@ export function createOutfitService(getClient: () => OutfitClient,
           const relevant = history.value.filter(entry => entry.wear.items.every(item => !item.deleted && selectedIds.has(item.garmentId)));
           const personalization = weightedProfile(profile);
           const snapshot: OutfitInferenceSnapshot = {
-            ...(personalization ? { personalization } : {}),
+            ...(!options.excludePersonalData && personalization ? { personalization } : {}),
             request: parsed.data,
             availableGarments: selected.map(({ id, revision, label, tags }) => ({
               id, revision, label, tags: { category: tags.category, colors: [...tags.colors],
                 pattern: tags.pattern, styles: [...tags.styles], occasionHints: [...tags.occasionHints] },
             })),
-            recentWear: relevant.slice(0, LIMITS.historyEvents).map(({ wear }) => ({
+            recentWear: (options.excludePersonalData ? [] : relevant).slice(0, LIMITS.historyEvents).map(({ wear }) => ({
               garmentIds: wear.items.map(item => item.garmentId), startedAt: wear.startedAt,
             })),
-            ratings: relevant.filter(entry => entry.rating).slice(0, LIMITS.historyEvents).map(({ wear, rating }) => ({
+            ratings: (options.excludePersonalData ? [] : relevant).filter(entry => entry.rating).slice(0, LIMITS.historyEvents).map(({ wear, rating }) => ({
               garmentIds: wear.items.map(item => item.garmentId), score: rating!.score,
             })),
           };
@@ -198,7 +246,7 @@ export function createOutfitService(getClient: () => OutfitClient,
           const result = await client.generate(outfitPrompt(selection.modelSnapshot, true, allowClarification), { signal, timeout: options.inferenceTimeoutMs ?? 90_000 }, snapshot.availableGarments.map(item => item.id), selection.constraint);
           check();
           const source = readInferenceSource(result.response.inferenceSource);
-          if (!source.ok || source.value !== InferenceSource.ON_DEVICE) throw new OutfitError('UNVERIFIED_SOURCE');
+          if (!source.ok || source.value !== (options.expectedSource ?? InferenceSource.ON_DEVICE)) throw new OutfitError('UNVERIFIED_SOURCE');
           let json: unknown;
           try {
             const text = result.response.text();
@@ -215,24 +263,32 @@ export function createOutfitService(getClient: () => OutfitClient,
           const proposals: OutfitProposal[] = [];
           if (output.data.kind === 'OUTFITS') {
             for (const outfit of output.data.outfits) {
-              // This is a product requirement, including legacy UUID transports.
-              // Never silently fill the gap with shoes the model did not choose.
-              if (selected.some(item => item.tags.category === 'SHOES') && !outfit.garmentIds.some(id => selected.some(item => item.id === id && item.tags.category === 'SHOES'))) throw new OutfitError('INVALID_RESPONSE');
-              const top = selected.find(item => outfit.garmentIds.includes(item.id) && item.tags.category === 'TOP');
-              const bottom = selected.find(item => outfit.garmentIds.includes(item.id) && item.tags.category === 'BOTTOM');
-              if (top && bottom && !preferredBottoms(top, selected.filter(item => item.tags.category === 'BOTTOM'), parsed.data).some(item => item.id === bottom.id)) throw new OutfitError('INVALID_RESPONSE');
-              if (!meetsOutfitRequirements(selected.filter(item => outfit.garmentIds.includes(item.id)), parsed.data)) throw new OutfitError('INVALID_RESPONSE');
-              const items = outfit.garmentIds.map(garmentId => {
-                const original = snapshot.availableGarments.find(item => item.id === garmentId);
-                if (!original) throw new OutfitError('INVALID_RESPONSE');
-                return { garmentId, revision: original.revision };
-              });
-              const proposal: OutfitProposal = { schemaVersion: 1, id: crypto.randomUUID(), requestId,
-                createdAt, request: snapshot.request, items, reason: groundedOutfitReason(outfit.reason, selected.filter(item => outfit.garmentIds.includes(item.id)), parsed.data), inferenceSource: source.value };
-              if (!validateOutfitProposal(proposal, selected).ok) throw new OutfitError('INVALID_RESPONSE');
-              const key = proposal.items.map(item => item.garmentId).sort().join('|');
-              if (!proposals.some(existing => existing.items.map(item => item.garmentId).sort().join('|') === key)) proposals.push(proposal);
+              try {
+                // This is a product requirement, including legacy UUID transports.
+                // Never silently fill the gap with shoes the model did not choose.
+                if (selected.some(item => item.tags.category === 'SHOES') && !outfit.garmentIds.some(id => selected.some(item => item.id === id && item.tags.category === 'SHOES'))) throw new OutfitError('INVALID_RESPONSE');
+                if (parsed.data.requiredGarmentIds?.some(id => !outfit.garmentIds.includes(id))) throw new OutfitError('INVALID_RESPONSE');
+                const top = selected.find(item => outfit.garmentIds.includes(item.id) && item.tags.category === 'TOP');
+                const bottom = selected.find(item => outfit.garmentIds.includes(item.id) && item.tags.category === 'BOTTOM');
+                if (top && bottom && !preferredBottoms(top, selected.filter(item => item.tags.category === 'BOTTOM'), parsed.data).some(item => item.id === bottom.id)) throw new OutfitError('INVALID_RESPONSE');
+                if (rules.rain && selected.some(piece => piece.tags.category === 'LAYER') && !outfit.garmentIds.some(id => selected.some(piece => piece.id === id && piece.tags.category === 'LAYER'))) throw new OutfitError('INVALID_RESPONSE');
+                if (!meetsOutfitRequirements(selected.filter(item => outfit.garmentIds.includes(item.id)), parsed.data)) throw new OutfitError('INVALID_RESPONSE');
+                const items = outfit.garmentIds.map(garmentId => {
+                  const original = snapshot.availableGarments.find(item => item.id === garmentId);
+                  if (!original) throw new OutfitError('INVALID_RESPONSE');
+                  return { garmentId, revision: original.revision };
+                });
+                const proposal: OutfitProposal = { schemaVersion: 1, id: crypto.randomUUID(), requestId,
+                  createdAt, request: snapshot.request, items, reason: groundedOutfitReason(outfit.reason, selected.filter(item => outfit.garmentIds.includes(item.id)), parsed.data), inferenceSource: source.value };
+                if (!validateOutfitProposal(proposal, selected).ok) throw new OutfitError('INVALID_RESPONSE');
+                const key = proposal.items.map(item => item.garmentId).sort().join('|');
+                if (!proposals.some(existing => existing.items.map(item => item.garmentId).sort().join('|') === key)) proposals.push(proposal);
+              } catch (error) {
+                if (!(error instanceof OutfitError) || error.code !== 'INVALID_RESPONSE') throw error;
+                // Discard the entire bad proposal; never strip pieces or invent replacements.
+              }
             }
+            if (!proposals.length) throw new OutfitError('INVALID_RESPONSE');
           }
           const current = await repository.listGarments();
           check();
@@ -251,9 +307,10 @@ export function createOutfitService(getClient: () => OutfitClient,
             output: output.data.kind === 'CLARIFICATION' ? output.data : { kind: 'OUTFITS', proposals: profile && !parsed.data.preferences && !parsed.data.dressCode
               ? proposals.sort((a, b) => personalMatchScore(selected.filter(item => b.items.some(ref => ref.garmentId === item.id)), profile)
                 - personalMatchScore(selected.filter(item => a.items.some(ref => ref.garmentId === item.id)), profile)) : proposals },
+            ...(notes.length ? { notes } : {}),
             garments: snapshot.availableGarments, considered: selected.length,
             totalAvailable: garments.filter(item => item.availability === 'AVAILABLE').length,
-            inferenceSource: InferenceSource.ON_DEVICE,
+            inferenceSource: source.value,
           } };
         });
       } catch (error) { return failure(error, 'INFERENCE_FAILED'); }

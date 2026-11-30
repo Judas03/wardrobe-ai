@@ -1,0 +1,62 @@
+.welcome-guide {
+  width: 560px;
+  max-width: calc(100vw - 32px);
+  max-height: calc(100dvh - 32px);
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 24px;
+  background: var(--surface);
+  color: var(--ink);
+  overflow: hidden;
+}
+.welcome-guide[open] { display: flex; flex-direction: column; }
+.welcome-guide::backdrop { background: #151b1699; backdrop-filter: blur(4px); }
+.guide-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 20px 26px 0; flex-shrink: 0; }
+.guide-brand { display: flex; align-items: center; gap: 8px; font-size: 20px; font-weight: 600; letter-spacing: -.7px; }
+.guide-brand svg { color: var(--plum); }
+.guide-scroll { overflow-y: auto; min-height: 0; }
+.guide-illustration { height: 238px; display: flex; align-items: center; justify-content: center; position: relative; margin: 8px 24px 0; }
+.guide-clothes { display: flex; align-items: center; justify-content: center; }
+.guide-garment { width: 132px; height: 170px; border: 5px solid var(--surface); border-radius: 16px; background: var(--fog); }
+.guide-garment svg { width: 100%; height: 100%; }
+.guide-shirt { color: var(--plum); transform: rotate(-10deg); }
+.guide-trousers { color: var(--sage-ink); transform: translateY(12px) rotate(9deg); margin-left: -10px; background: var(--sage); }
+.guide-review { position: absolute; bottom: 20px; display: flex; align-items: center; gap: 8px; padding: 8px 14px; color: var(--sage-ink); background: var(--sage); border: 1px solid var(--sage-line); border-radius: 20px; font-size: 12px; }
+.guide-illustration[data-step="2"] .guide-clothes { transform: scale(.66) translateY(-55px); }
+.guide-conversation { position: absolute; bottom: 12px; display: grid; gap: 9px; width: min(100%, 340px); font-size: 12px; }
+.guide-conversation > span { padding: 9px 13px; border-radius: 12px; background: var(--selected); justify-self: end; }
+.guide-conversation > span + span { display: flex; gap: 8px; align-items: center; justify-self: start; color: var(--muted); background: var(--paper); border: 1px solid var(--line); }
+.guide-copy { text-align: center; padding: 12px 38px 30px; }
+.stylist-app .guide-copy h2 { max-width: 390px; margin: 0 auto 16px; font: 400 36px/1.15 Georgia, serif; letter-spacing: -.9px; outline: none; }
+.stylist-app .guide-copy p { max-width: 390px; margin-inline: auto; color: var(--muted); font-size: 14px; line-height: 1.7; }
+.stylist-app .guide-copy .guide-privacy { font-size: 12px; margin-top: 14px; }
+.guide-footer { display: flex; justify-content: space-between; align-items: center; gap: 14px; border-top: 1px solid var(--line); padding: 18px 26px; flex-shrink: 0; }
+.guide-progress { display: flex; gap: 5px; }
+.guide-progress span { width: 6px; height: 6px; border-radius: 8px; background: var(--line); }
+.guide-progress span[data-active="true"] { width: 20px; background: var(--plum); }
+.guide-actions { display: flex; align-items: center; gap: 12px; }
+.guide-actions .soft-button { min-height: 46px; }
+.stylist-app .welcome-guide .text-button { min-height: 44px; }
+.welcome-guide-link { margin-top: 14px; color: var(--muted); }
+.welcome-guide-link:hover { color: var(--plum); }
+@media (max-width: 480px) {
+  .guide-top { padding: 14px 18px 0; }
+  .guide-copy { padding: 8px 24px 24px; }
+  .stylist-app .guide-copy h2 { font-size: 30px; }
+  .guide-illustration { height: 210px; margin-inline: 16px; }
+  .guide-garment { width: 112px; height: 145px; }
+  .guide-footer { padding: 14px 18px; gap: 8px; }
+  .guide-actions { gap: 6px; }
+  .guide-actions .soft-button { font-size: 12px !important; padding-inline: 12px; }
+}
+@media (max-height: 650px) {
+  .guide-illustration { height: 165px; }
+  .guide-garment { width: 100px; height: 130px; }
+  .guide-illustration[data-step="2"] .guide-clothes { visibility: hidden; }
+  .guide-copy { padding-top: 4px; padding-bottom: 18px; }
+}
+@media (max-width: 360px) {
+  .guide-footer { flex-direction: column; gap: 12px; }
+  .guide-actions { width: 100%; justify-content: space-between; }
+  .guide-actions .primary { margin-left: auto; white-space: nowrap; }
+}

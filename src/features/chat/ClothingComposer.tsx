@@ -1,4 +1,4 @@
-import { useEffect, useState, type RefObject, type Dispatch, type SetStateAction } from 'react';
+import { useEffect, useLayoutEffect, useState, type RefObject, type Dispatch, type SetStateAction } from 'react';
 import type { Garment } from '../../domain/index.js';
 import { activeClothingMentions, clothingMention, mentionQuery, type ClothingMention } from '../../ai/clothingMentions.js';
 import { CATEGORY_LABELS } from '../wardrobe/tagUtils.js';
@@ -17,6 +17,12 @@ export function ClothingComposer({ value, onChange, onSubmit, onAttach, busy, ga
   const [dismissed, setDismissed] = useState(false);
   const [index, setIndex] = useState(0);
   useEffect(() => { setMentions(previous => activeClothingMentions(value, previous)); }, [value, setMentions]);
+  useLayoutEffect(() => {
+    const element = textareaRef.current;
+    if (!element) return;
+    element.style.height = 'auto';
+    element.style.height = `${Math.min(120, Math.max(44, element.scrollHeight))}px`;
+  }, [value, textareaRef]);
   const query = !dismissed && !busy ? mentionQuery(value, caret) : null;
   const matches = query ? garments.filter(item => [item.label, CATEGORY_LABELS[item.tags.category], ...item.tags.colors].join(' ').toLowerCase().includes(query.query)) : [];
   const activeIndex = Math.min(index, Math.max(0, matches.length - 1));
@@ -28,7 +34,7 @@ export function ClothingComposer({ value, onChange, onSubmit, onAttach, busy, ga
     setMentions(previous => [...previous.filter(item => item.token !== mention.token), mention]);
     onChange(next); setDismissed(true);
     const position = query.start + mention.token.length + 1;
-    requestAnimationFrame(() => { textareaRef.current?.focus(); textareaRef.current?.setSelectionRange(position, position); setCaret(position); });
+    requestAnimationFrame(() => { textareaRef.current?.focus({ preventScroll: true }); textareaRef.current?.setSelectionRange(position, position); setCaret(position); });
   }
   function submit() { if (!busy && value.trim()) { onSubmit(value, activeClothingMentions(value, mentions)); setMentions([]); setDismissed(true); } }
   function mentionPiece() {
@@ -39,7 +45,7 @@ export function ClothingComposer({ value, onChange, onSubmit, onAttach, busy, ga
     const next = before + insertion + value.slice(end);
     if (next.length > 1000) return;
     onChange(next); setDismissed(false); setIndex(0); setCaret(start + insertion.length);
-    requestAnimationFrame(() => { textareaRef.current?.focus(); textareaRef.current?.setSelectionRange(start + insertion.length, start + insertion.length); });
+    requestAnimationFrame(() => { textareaRef.current?.focus({ preventScroll: true }); textareaRef.current?.setSelectionRange(start + insertion.length, start + insertion.length); });
   }
   return <div className="clothing-composer">
     {query && <div className="clothing-mentions" id="clothing-mentions" role="listbox" aria-label="Mention a piece">
@@ -54,7 +60,7 @@ export function ClothingComposer({ value, onChange, onSubmit, onAttach, busy, ga
       </button>)}
     </div>}
     <form className="chat-composer" onSubmit={event => { event.preventDefault(); submit(); }}>
-      <button className="composer-attach icon-button" type="button" aria-label="Add a photo" onClick={onAttach} disabled={busy}><Icon name="plus" size={23} /></button>
+      <button className="composer-attach icon-button" type="button" aria-label="Add a photo" title="Add a clothing photo" onClick={onAttach} disabled={busy}><Icon name="plus" size={21} /></button>
       <textarea ref={textareaRef} aria-label="Message your stylist" rows={1} maxLength={1000} value={value} placeholder="Ask your stylist…"
         aria-autocomplete="list" aria-controls={query ? 'clothing-mentions' : undefined} aria-expanded={!!query}
         aria-activedescendant={query && matches.length ? `clothing-mention-${activeIndex}` : undefined}
@@ -67,7 +73,7 @@ export function ClothingComposer({ value, onChange, onSubmit, onAttach, busy, ga
           if (query && matches.length && (event.key === 'Enter' || event.key === 'Tab') && !event.shiftKey) { event.preventDefault(); choose(matches[activeIndex]); return; }
           if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); submit(); }
         }} />
-      <button className="composer-mention icon-button" type="button" aria-label="Mention a piece" title="Choose a piece from your wardrobe" onClick={mentionPiece} disabled={busy || !garments.length}><Icon name="hanger" size={20} /></button>
+      <button className="composer-mention icon-button" type="button" aria-label="Mention a piece" title={garments.length ? 'Choose a piece from your wardrobe' : 'Add clothes to choose a piece'} onClick={mentionPiece} disabled={busy || !garments.length}><Icon name="hanger" size={20} /></button>
       <button className="composer-send icon-button" aria-label="Send message" disabled={busy || !value.trim()}><Icon name="send" size={20} /></button>
     </form>
   </div>;

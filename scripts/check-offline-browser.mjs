@@ -59,7 +59,7 @@ try {
   await stopServer(); let unreachable=false;try{await fetch(origin)}catch{unreachable=true}assert(unreachable);
   await reopenOffline(); await closet(1); assert.deepEqual(await records(),saved);
   assert.equal(await b.evaluate('document.documentElement.dataset.theme'), 'dark');
-  assert.equal(await b.evaluate(`getComputedStyle(document.querySelector('.stylist-app')).backgroundColor`), 'rgb(24, 22, 30)');
+  assert.equal(await b.evaluate(`getComputedStyle(document.querySelector('.stylist-app')).backgroundColor`), 'rgb(23, 28, 25)');
   assert(await b.evaluate(`!!localStorage.getItem('wardrobe-active-chat-v1')`),JSON.stringify(await b.evaluate('window.chatStorageQA')));
   await b.evaluate(`document.querySelector('.stylist-navigation button').click()`); await b.until(`!!document.querySelector('.chat-messages .chat-message')`);
   await closet(1);

@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
-import { continueOutfitFollowup, pendingOutfitRequest } from '../../src/ai/outfitFollowup.js';
+import { continueOutfitFollowup, focusedOutfitRequest, pendingOutfitRequest } from '../../src/ai/outfitFollowup.js';
+import { garment, ids } from '../contracts/fixtures.js';
 const request = { occasion: 'Casual lunch', preferences: 'Keep it casual', time: '17:00' };
 it.each(['no', 'No.', 'no preference', 'anything', 'you choose', "I don't mind", 'use what I have', "just use what's avaliable", "just use what's available", 'use whatever is available'])('continues the actual pending outfit for %s', answer => {
   const result = continueOutfitFollowup(answer, request);
@@ -45,4 +46,46 @@ it('keeps words inside a selected clothing name out of intent matching', () => {
   const mentions = [{token:'@"Clean shirt"',garmentId:'22222222-2222-4222-8222-222222222222'}];
   expect(continueOutfitFollowup('use @"Clean shirt"', request, mentions)?.occasion).toBe('Casual lunch');
   expect(continueOutfitFollowup('my shirt is dirty?', request)).toBeNull();
+});
+
+it('keeps the screenshot’s exact graphic tee across the occasion clarification', () => {
+  const tee = { ...garment(ids.top, 'TOP'), label: 'White graphic t-shirt' };
+  const focus = focusedOutfitRequest('About my white graphic t-shirt: what kind of fashion i should try with that shirt', [], [tee], tee.id);
+  expect(focus?.requiredGarmentIds).toEqual([tee.id]);
+  const pending = pendingOutfitRequest([{ role: 'assistant', text: 'What is the occasion?', outfitFollowup: focus! }]);
+  expect(continueOutfitFollowup('working  out', pending)).toMatchObject({ requiredGarmentIds: [tee.id], preferences: expect.stringContaining('working  out') });
+});
+it('uses the bound mention even with duplicate labels and a different selected piece', () => {
+  const first = { ...garment(ids.top, 'TOP'), label: 'White tee' }, second = { ...first, id: ids.dress };
+  const token = '@"White tee (2)"';
+  expect(focusedOutfitRequest(`Style ${token}`, [{ token, garmentId: second.id }], [first, second], first.id)?.requiredGarmentIds).toEqual([second.id]);
+  expect(focusedOutfitRequest('Style my White tee', [], [first, second])).toBeNull();
+});
+it.each(['Hello', 'Choose an outfit for the gym', 'Style an outfit without my White tee', "Don't use White tee in this outfit"])('does not turn stale selection or excluded pieces into a requirement: %s', text => {
+  expect(focusedOutfitRequest(text, [], [{ ...garment(ids.top, 'TOP'), label: 'White tee' }], ids.top)).toBeNull();
+});
+
+it('recovers the screenshot winter clarification and keeps 5°C after walking', () => {
+  const pending = pendingOutfitRequest([
+    {role:'user',text:'I’m going out in winter, and it’s 5°C. What should I wear?'},
+    {role:'assistant',text:'What are you planning to do?'},
+  ]);
+  expect(pending?.temperatureC).toBe(5);
+  expect(continueOutfitFollowup('just for walking',pending)).toMatchObject({temperatureC:5,preferences:expect.stringContaining('walking')});
+});
+it('updates an explicit temperature in a follow-up and clears unrelated forecast context', () => {
+  const pending = { ...request, temperatureC:5 };
+  expect(continueOutfitFollowup('Actually it will be 10°C',pending)?.temperatureC).toBe(10);
+});
+it('clears a recovered clarification for a new weather question', () => {
+  expect(pendingOutfitRequest([{role:'user',text:'What should I wear in winter at 5°C?'},{role:'assistant',text:'What activity?'},{role:'user',text:'What is the weather in Bangkok?'}])).toBeNull();
+});
+it('parses explicit temperature units without confusing time or garment counts', async () => {
+  const {explicitTemperatureC,outfitRequestFromText}=await import('../../src/ai/outfitFollowup.js');
+  for(const [text,value] of [['5°C',5],['−5 degrees Celsius',-5],['41°F',5],['12.5 celsius',12.5]] as const) expect(explicitTemperatureC(text)).toBe(value);
+  expect(explicitTemperatureC('At 5pm, give me 3 outfits')).toBeUndefined();
+  expect(outfitRequestFromText('What is the weather at 5°C?')).toBeNull();
+});
+it('leaves a town clarification with the location workflow rather than bypassing weather', () => {
+  expect(pendingOutfitRequest([{role:'user',text:'What should I wear for a winter walk?'},{role:'assistant',text:'Which town will you be in? I can check the forecast for you.'},{role:'user',text:'Bangkok'}])).toBeNull();
 });

@@ -88,7 +88,7 @@ try {
   assert(await b.evaluate(`chatQA.photoRequests[0].input.consent.kind==='SEND_THIS_PHOTO'`));
   await b.evaluate(`chatQA.photoRequests[0].resolve({ok:true,value:{kind:'REVIEW',suggestedLabel:'Sage overshirt',hints:{category:'LAYER',colors:['sage'],pattern:'solid',styles:['casual'],occasionHints:[]},inferenceSource:'in_cloud'}})`);
   await b.until(`document.querySelector('.chat-photo-copy h2')?.textContent==='Sage overshirt'`);
-  assert(!await b.evaluate(`document.querySelector('.photo-edit input').checkVisibility()`));
+  assert(await b.evaluate(`document.querySelector('.photo-edit input').checkVisibility()`));
   await b.evaluate('chatQA.failSave(true)'); await b.click('Save to wardrobe'); await idle();
   assert.equal((await b.evaluate('(await chatQA.repository.listGarments()).value')).length, 2);
   await b.evaluate('chatQA.failSave(false)'); await b.click('Save to wardrobe'); await idle();
@@ -115,7 +115,7 @@ try {
   await b.evaluate(`chatQA.repository.setAvailability({id:${JSON.stringify(freshShirt.id)},expectedRevision:${freshShirt.revision},availability:'AVAILABLE'})`);
   assert.equal(await b.evaluate(`document.querySelector('.town-button').textContent`), 'Bangkok');
   assert.equal(await b.evaluate('chatQA.weatherRequests.length'),0);
-  await b.click('New chat');
+  await b.click('New chat'); await b.until(`!!document.querySelector('.new-chat-dialog[open]')`); await b.click('Start new chat');
   await b.evaluate(`chatQA.route('OUTFIT')`);
   await message('what do i wear for casual hangout with my friend later this evening around 5pm',1);
   await resolve('plans',0,{action:'OUTFIT',occasion:'Casual hangout with a friend',town:null,day:'TODAY',time:'17:00',preferences:null,skipWeather:false});

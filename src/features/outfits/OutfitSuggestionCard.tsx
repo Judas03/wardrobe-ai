@@ -12,7 +12,8 @@ export function OutfitSuggestionCard({ proposal, index, garments, busy, photo, o
     <div className="outfit-card-heading"><h3>Outfit {index + 1}</h3><span>{proposal.items.length} pieces</span></div>
     <div className="outfit-photo-strip">{proposal.items.map(ref => {
       const garment = garments.find(item => item.id === ref.garmentId);
-      return garment ? <div key={ref.garmentId}>{photo(garment)}<span title={garment.label}>{garment.label}</span></div> : null;
+      const chosen = proposal.request.requiredGarmentIds?.includes(ref.garmentId);
+      return garment ? <div key={ref.garmentId} data-chosen={chosen || undefined}>{photo(garment)}<span title={garment.label}>{garment.label}</span>{chosen && <small className="outfit-chosen-label">Your pick</small>}</div> : null;
     })}</div>
     <p className="outfit-reason">{proposal.reason}</p>
     <div className="outfit-main-actions"><button className="soft-button primary wear-outfit-button" disabled={disabled} onClick={onWear}><Icon name="check" size={16} />Wear this</button><button className="soft-button" disabled={disabled} onClick={onBoard}>View outfit board</button></div>

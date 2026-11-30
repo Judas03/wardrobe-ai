@@ -49,6 +49,7 @@ export const garmentRefSchema: z.ZodType<GarmentRef> = z.strictObject({
 });
 export const garmentRefsSchema = z.array(garmentRefSchema).min(1).max(LIMITS.outfitItems);
 export const outfitRequestSchema: z.ZodType<OutfitRequest> = z.strictObject({
+  requiredGarmentIds: z.array(idSchema).min(1).max(LIMITS.outfitItems).refine(ids => new Set(ids).size === ids.length).optional(),
   time: z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/).optional(),
   occasion: z.string().trim().min(1).max(LIMITS.occasionChars),
   temperatureC: z.number().min(-60).max(60).optional(),
