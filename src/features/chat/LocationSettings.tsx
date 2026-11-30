@@ -2,11 +2,11 @@ import { useEffect, useRef, useState } from 'react';
 import { townLabel, type Town, type WeatherService } from '../../weather/weather.js';
 import { Icon } from './icons.js';
 
-export function LocationSettings({ town, weather, disabled, saveTown }: {
-  town: Town | null; weather: WeatherService; disabled: boolean; saveTown: (town: Town | null) => void;
+export function LocationSettings({ town, weather, disabled, saveTown, startEditing = false }: {
+  town: Town | null; weather: WeatherService; disabled: boolean; saveTown: (town: Town | null) => void; startEditing?: boolean;
 }) {
-  const [editing, setEditing] = useState(false);
-  const [query, setQuery] = useState('');
+  const [editing, setEditing] = useState(startEditing);
+  const [query, setQuery] = useState(startEditing ? town?.name ?? '' : '');
   const [choices, setChoices] = useState<readonly Town[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');

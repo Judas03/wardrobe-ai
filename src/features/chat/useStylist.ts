@@ -16,6 +16,7 @@ import { statusLabels, type Confirmation, type LocationAction, type Message, typ
 
 export function useStylist({ repository, agent, outfits, photos, weather }: StylistProps) {
   const [garments, setGarments] = useState<readonly Garment[]>([]);
+  const [wardrobeLoaded, setWardrobeLoaded] = useState(false);
   const [wearHistory, setWearHistory] = useState<readonly WearHistoryEntry[]>([]);
   const [wearConfirmation, setWearConfirmation] = useState<OutfitProposal | null>(null);
   const [finishReview, setFinishReview] = useState<WearRecord | null>(null);
@@ -82,7 +83,7 @@ export function useStylist({ repository, agent, outfits, photos, weather }: Styl
     try {
       const [result, history] = await Promise.all([repository.listGarments(), repository.listWearHistory()]);
       if (!mounted.current || read !== readSequence.current) return;
-      if (result.ok) setGarments(result.value);
+      if (result.ok) { setGarments(result.value); setWardrobeLoaded(true); }
       else setError('Your wardrobe couldn’t be loaded. Please reload and try again.');
       if (history.ok) setWearHistory(history.value);
       else setError('Your outfit history couldn’t be loaded. Please reload before changing what you’re wearing.');
@@ -245,7 +246,12 @@ export function useStylist({ repository, agent, outfits, photos, weather }: Styl
     void run('Putting an outfit together…', (signal, check) => generateOutfits(retry.request, signal, check, retry.weather, retry.allowClarification));
   }
   function retryChat() { if (chatRetry && !busy) void send(chatRetry, false); }
-  function askTown() { cancel(); setCanSkipWeather(false); setWardrobeOpen(false); setPendingLocation({ kind: 'WEATHER', day: 'TODAY' }); say('Which town would you like the forecast for?'); }
+  function requireWardrobeForOutfit() {
+    if (!wardrobeLoaded || busy || writing.current) return false;
+    if (garments.length) return true;
+    setError('Add clothes to your wardrobe first. Use Add a new piece to get started.');
+    return false;
+  }
 
   async function selectPhoto(file: File) {
     if (writing.current) return;
@@ -262,10 +268,13 @@ export function useStylist({ repository, agent, outfits, photos, weather }: Styl
     if (!draft) return;
     const selected = draft;
     void run('Looking at your photo…', async (signal, check) => {
+      setTechnicalError('');
       if (!navigator.onLine) { setError('Photo analysis needs a connection. You can add this piece without AI.'); return; }
       const result = await photos.analyzePhoto({ photo: selected.photo, consent: { kind: 'SEND_THIS_PHOTO', granted: true }, signal }); check();
       if (!result.ok) {
-        setError('I couldn’t analyze that photo. You can try again, or add it without AI.');
+        setError(result.error.code === 'NOT_CONFIGURED'
+          ? 'Cloud photo analysis isn’t set up correctly for this site. You can add this piece without AI.'
+          : 'I couldn’t analyze that photo. You can try again, or add it without AI.');
         setTechnicalError('message' in result.error ? String(result.error.message) : result.error.code); return;
       }
       setLastSource(result.value.inferenceSource);
@@ -438,5 +447,5 @@ export function useStylist({ repository, agent, outfits, photos, weather }: Styl
     messages, chatStorageError, busy, error, technicalError, confirmation, draft, forecast, pendingLocation, townChoices,
     wardrobeOpen, selectedGarmentId, lastSource, canSkipWeather, canRetryOutfit: !!outfitRetry, canRetryChat: !!chatRetry, retryOutfit, retryChat, canCancel: !writing.current, setWardrobeOpen, setSelectedGarmentId,
     setDraft, setConfirmation, dismissError: () => setError(''), send, cancel: stop, selectPhoto, analyzePhoto, manualPhoto, savePhoto, confirmChange,
-    propose, chooseTown, skipWeather, askTown, deleteAll, loadDemo, importBackup, clearChat, clearPhoto: () => { cancel(); clearDraft(); }, refresh };
+    propose, chooseTown, skipWeather, wardrobeLoaded, requireWardrobeForOutfit, deleteAll, loadDemo, importBackup, clearChat, clearPhoto: () => { cancel(); clearDraft(); }, refresh };
 }

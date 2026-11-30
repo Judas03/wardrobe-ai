@@ -30,11 +30,22 @@ try {
   assert.equal(await b.evaluate('chatQA.plans[0].signal.aborted'), false);
   await resolve('plans', 0, action); await b.until('chatQA.outfits.length===1');
   assert.equal(await b.evaluate('chatQA.outfits[0].signal.aborted'), false);
-  await resolve('outfits', 0, { kind: 'CLARIFICATION', question: 'Any preferred pants styles besides Black trousers (G2)?' });
-  await back(); await b.until(`!document.querySelector('.chat-working')`);
+  await resolve('outfits', 0, output);
+  await back(); await b.until(`!!document.querySelector('.chat-outfit-card')&&!document.querySelector('.chat-working')`);
   assert(!await b.evaluate(`document.querySelector('.chat-messages').innerText.includes('G2')`));
-  checks.push('Real tab switch during planning/reasoning does not abort the held local requests; accepted clarification remains visible without internal garment codes');
-  // Restore the clarification across reload; pending execution itself is not replayed.
+  checks.push('Real tab switch during planning and reasoning preserves both local requests and returns an outfit without an optional question');
+
+  // Current outfit requests return a direct answer. Seed the older saved format
+  // in localStorage to test continuity for people who already have those chats.
+  await b.evaluate(`(()=>{
+    const key = 'wardrobe-active-chat-v1';
+    const saved = JSON.parse(localStorage.getItem(key));
+    const result = saved.messages.at(-1);
+    saved.messages[saved.messages.length - 1] = { id: result.id, role: 'assistant',
+      text: 'Any preferred pants styles besides Black trousers?',
+      outfitFollowup: result.outfits.output.proposals[0].request };
+    localStorage.setItem(key, JSON.stringify(saved));
+  })()`);
   await b.reload(); await b.until(`!!window.chatQA&&!!document.querySelector('.chat-message')`);
   assert.equal(await b.evaluate('chatQA.plans.length+chatQA.outfits.length+chatQA.weatherRequests.length'), 0);
   await message('no', 'WEATHER'); // Deliberately wrong fallback route must not be used.
@@ -70,24 +81,32 @@ try {
   await resolve('outfits', 0, output); await b.until(`!!document.querySelector('.chat-outfit-card')&&!document.querySelector('.chat-working')`);
   checks.push('A discarded/reloaded tab offers explicit continuation of its unanswered user message, without replaying pending work automatically or duplicating text');
   const beforeChoice = await b.evaluate('(await chatQA.repository.listGarments()).value');
-  await message('Help me choose an outfit for today.'); await b.until('chatQA.plans.length===2');
-  await resolve('plans', 1, { ...action, town: null, skipWeather: true }); await b.until('chatQA.outfits.length===2');
-  await resolve('outfits', 1, { kind: 'CLARIFICATION', question: 'Could you clarify pants preferences since this is the only pant available?' });
-  await b.until(`!document.querySelector('.chat-working')`);
-  const questionSnapshot = await b.evaluate(`JSON.parse(localStorage.getItem('wardrobe-active-chat-v1'))`);
+  const questionSnapshot = await b.evaluate(`(()=>{
+    const key = 'wardrobe-active-chat-v1';
+    const saved = JSON.parse(localStorage.getItem(key));
+    saved.messages.push(
+      { id: crypto.randomUUID(), role: 'user', text: 'Help me choose an outfit for today.' },
+      { id: crypto.randomUUID(), role: 'assistant', text: 'Could you clarify your pants preferences?',
+        outfitFollowup: { occasion: 'Casual lunch', time: '17:00' } },
+    );
+    localStorage.setItem(key, JSON.stringify(saved));
+    return saved;
+  })()`);
+  await b.reload();
+  await b.until(`!!window.chatQA && document.querySelector('.chat-messages')?.innerText.includes('Could you clarify your pants preferences?')`);
   await message('just use the avaliable pant', 'AVAILABILITY');
-  await b.until('chatQA.outfits.length===3');
-  assert.equal(await b.evaluate('chatQA.plans.length'), 2);
-  const choicePayload = JSON.parse((await b.evaluate('chatQA.outfits[2].request.contents[0].parts[0].text')).split('\n\n').at(-1));
+  await b.until('chatQA.outfits.length===1');
+  assert.equal(await b.evaluate('chatQA.plans.length'), 0);
+  const choicePayload = JSON.parse((await b.evaluate('chatQA.outfits[0].request.contents[0].parts[0].text')).split('\n\n').at(-1));
   assert(choicePayload.request.preferences.includes('just use the avaliable pant'));
   assert(choicePayload.request.preferences.includes('not a wardrobe-status change'));
   assert(!await b.evaluate(`!!document.querySelector('.chat-confirmation')`));
-  await resolve('outfits', 2, output); await b.until(`document.querySelectorAll('.chat-outfit-card').length===2&&!document.querySelector('.chat-working')`);
+  await resolve('outfits', 0, output); await b.until(`document.querySelectorAll('.chat-outfit-card').length===2&&!document.querySelector('.chat-working')`);
   assert.deepEqual(await b.evaluate('(await chatQA.repository.listGarments()).value'), beforeChoice);
   assert(!await b.evaluate(`[...document.querySelectorAll('.message-text')].at(-1).textContent.includes('ready to wear')`));
   checks.push('Reported available-pant reply, including the typo, bypasses a deliberately wrong AVAILABILITY route, produces an outfit and leaves all wardrobe records unchanged');
   await b.evaluate(`localStorage.setItem('wardrobe-active-chat-v1',JSON.stringify({...${JSON.stringify(questionSnapshot)},messages:[...${JSON.stringify(questionSnapshot.messages)},{id:crypto.randomUUID(),role:'user',text:'just use the available pant'},{id:crypto.randomUUID(),role:'assistant',text:'White and black sneakers: ready to wear.'}]}))`);
-  await b.reload(); await b.until(`!!window.chatQA&&document.querySelector('.chat-messages').innerText.includes('White and black sneakers: ready to wear.')`);
+  await b.reload(); await b.until(`!!window.chatQA&&document.querySelector('.chat-messages')?.innerText.includes('White and black sneakers: ready to wear.')`);
   await message('just use the available pant', 'AVAILABILITY'); await b.until('chatQA.outfits.length===1');
   assert.equal(await b.evaluate('chatQA.plans.length'),0);
   await resolve('outfits',0,output); await b.until(`document.querySelectorAll('.chat-outfit-card').length===2&&!document.querySelector('.chat-working')`);

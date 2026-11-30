@@ -23,9 +23,15 @@ try {
   await b.send('Page.navigate', { url: origin + '/tests/browser/chat-harness.html' });
   await b.until(`!!window.chatQA && !!document.querySelector('.stylist-welcome')`);
   assert.equal(await b.evaluate('chatQA.weatherRequests.length'), 0);
-  await b.click('Add a town'); await message('Bangkok, thailand', 1);
-  await resolve(0, { action: 'WEATHER', town: 'Bangkok, thailand', day: 'TODAY' }); await idle();
-  assert(!await b.evaluate(`!!document.querySelector('.town-choices button') || document.querySelector('.chat-messages').innerText.includes('Which one do you mean?')`));
+  await b.click('Add a town');
+  await b.until(`document.querySelector('.stylist-settings').open && !!document.querySelector('#weather-town')`);
+  await b.set('#weather-town', 'Bangkok, Thailand'); await b.click('Search');
+  await b.until(`document.querySelectorAll('.location-results button').length===1`);
+  await b.click('Bangkok, Thailand');
+  assert.equal(await b.evaluate('chatQA.plans.length'), 0);
+  assert.equal(await b.evaluate(`chatQA.weatherRequests.filter(u=>u.includes('/forecast')).length`), 0);
+  await b.click('Close settings');
+  await b.until(`!document.querySelector('.stylist-settings').open`);
   await b.evaluate(`document.querySelector('.chat-composer textarea').focus()`);
   assert.equal(await b.evaluate(`getComputedStyle(document.querySelector('.chat-composer textarea')).outlineStyle`), 'none');
   assert.notEqual(await b.evaluate(`getComputedStyle(document.querySelector('.chat-composer')).boxShadow`), 'none');
@@ -42,7 +48,7 @@ try {
   await resolve(0, { action: 'WEATHER', town: null, day: 'TODAY' }); await idle();
   assert.equal(await b.evaluate(`chatQA.weatherRequests.filter(u=>u.includes('geocoding')).length`), 0);
   assert(await b.evaluate(`document.querySelector('.forecast-card').innerText.includes('Bangkok')`));
-  checks.push('First selected town is saved; new chat and reload retain it; later weather requests reuse it without startup calls or repeated geocoding');
+  checks.push('The top-bar shortcut opens town search without chat inference; the selected town persists and later weather requests reuse it');
 
   await message('Weather in Springfield?', 2);
   await resolve(1, { action: 'WEATHER', town: 'Springfield', day: 'TODAY' });
@@ -108,6 +114,13 @@ try {
   assert.equal(await saved(), null); await assertTheme('light');
   assert.equal((await b.evaluate('(await chatQA.repository.listGarments()).value')).length, 0);
   checks.push('390px and 320px controls fit; Forget town keeps appearance; confirmed Delete everything removes saved settings and resets to System');
+  const plansBeforeEmpty = await b.evaluate('chatQA.plans.length');
+  await b.click('Dress me for today');
+  await b.until(`document.querySelector('.chat-error')?.textContent.includes('Add clothes to your wardrobe first')`);
+  assert.equal(await b.evaluate('chatQA.plans.length'), plansBeforeEmpty);
+  await b.click('Mention a piece');
+  await b.until(`document.querySelector('.clothing-mentions [role=status]')?.textContent.includes('Add a piece to your wardrobe first')`);
+  checks.push('An empty wardrobe shows guidance from both starter actions without invoking the chat model');
   assert.equal(b.external.size, 0); assert.deepEqual(b.exceptions, []);
   await mkdir('.local/preferences-browser', { recursive: true });
   await writeFile('.local/preferences-browser/evidence.json', JSON.stringify({ checkedAt: new Date().toISOString(), scope: 'Actual UI and persistence with controlled model/weather transports', checks, exceptions: b.exceptions }, null, 2));
